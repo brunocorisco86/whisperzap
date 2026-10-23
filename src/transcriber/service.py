@@ -2,6 +2,9 @@
 
 import os
 import asyncio
+import ctypes
+import gc
+import threading
 import logging
 from typing import BinaryIO, Optional, Tuple, List
 from sqlalchemy.orm import Session
@@ -78,6 +81,8 @@ class WhisperService:
 
     _instance: Optional["WhisperService"] = None
     _model = None
+    _model_lock = threading.RLock()
+    _idle_timer: Optional[threading.Timer] = None
 
     def __new__(cls):
         if cls._instance is None:
@@ -86,6 +91,10 @@ class WhisperService:
 
     def _load_model(self):
         """Carrega o modelo Whisper de forma lazy."""
+        with self._model_lock:
+            return self._load_model_locked()
+
+    def _load_model_locked(self):
         if self._model is None:
             from faster_whisper import WhisperModel
 
@@ -102,6 +111,31 @@ class WhisperService:
             logger.info("Modelo faster-whisper carregado com sucesso.")
         return self._model
 
+    def _unload_model(self) -> None:
+        """Descarrega o modelo da RAM após período ocioso e devolve memória ao SO."""
+        with self._model_lock:
+            if self._model is None:
+                return
+            self._model = None
+            gc.collect()
+            try:
+                ctypes.CDLL("libc.so.6").malloc_trim(0)
+            except Exception:
+                pass
+            logger.info("🧹 Modelo faster-whisper descarregado por ociosidade (RAM liberada).")
+
+    def _schedule_idle_unload(self) -> None:
+        """(Re)agenda o descarregamento do modelo após WHISPER_IDLE_UNLOAD_SECONDS sem uso."""
+        idle = getattr(settings, "WHISPER_IDLE_UNLOAD_SECONDS", 300)
+        if idle <= 0:
+            return
+        with self._model_lock:
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+            self._idle_timer = threading.Timer(idle, self._unload_model)
+            self._idle_timer.daemon = True
+            self._idle_timer.start()
+
     def _sync_transcribe(
         self,
         audio_path_or_file: str | BinaryIO,
@@ -110,6 +144,21 @@ class WhisperService:
         initial_prompt: Optional[str] = None,
     ) -> Tuple[str, str, float, float, List[TranscriptionSegment]]:
         """Execução síncrona da transcrição com suporte a initial_prompt e VAD calibrado."""
+        with self._model_lock:
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+            try:
+                return self._sync_transcribe_locked(audio_path_or_file, language, beam_size, initial_prompt)
+            finally:
+                self._schedule_idle_unload()
+
+    def _sync_transcribe_locked(
+        self,
+        audio_path_or_file: str | BinaryIO,
+        language: Optional[str] = "pt",
+        beam_size: Optional[int] = None,
+        initial_prompt: Optional[str] = None,
+    ) -> Tuple[str, str, float, float, List[TranscriptionSegment], ProsodyMetrics]:
         model = self._load_model()
         effective_beam = beam_size if (beam_size is not None and beam_size != 5) else getattr(settings, "WHISPER_BEAM_SIZE", 2)
         

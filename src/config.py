@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     WHISPER_MAX_CONCURRENCY: int = 1
     WHISPER_CPU_THREADS: int = 1
     WHISPER_BEAM_SIZE: int = 2
+    WHISPER_IDLE_UNLOAD_SECONDS: int = 300  # 0 desativa o descarregamento por ociosidade
 
     # Banco de dados e Persistência
     POSTGRES_HOST: str = "localhost"
