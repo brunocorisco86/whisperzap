@@ -427,17 +427,27 @@ class WhatsAppService:
 
         target_url = f"{self.api_url}/chat/getBase64FromMediaMessage/{self.instance}"
 
-        try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                resp = await client.post(target_url, json=payload, headers=headers)
-                if resp.status_code in (200, 201):
-                    data = resp.json()
-                    base64_val = data.get("base64") or (data.get("qrcode") or {}).get("base64") or ""
-                    if base64_val:
-                        return base64_val
-                logger.warning(f"Falha ao obter mídia base64 ({resp.status_code}): {resp.text[:150]}")
-        except Exception as exc:
-            logger.error(f"Exceção ao baixar mídia base64 ({message_id}): {exc}")
+        max_attempts = 4
+        for attempt in range(1, max_attempts + 1):
+            try:
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    resp = await client.post(target_url, json=payload, headers=headers)
+                    if resp.status_code in (200, 201):
+                        data = resp.json()
+                        base64_val = data.get("base64") or (data.get("qrcode") or {}).get("base64") or ""
+                        if base64_val:
+                            return base64_val
+                    logger.warning(
+                        f"Falha ao obter mídia base64 ({resp.status_code}) "
+                        f"[tentativa {attempt}/{max_attempts}]: {resp.text[:150]}"
+                    )
+            except Exception as exc:
+                logger.error(
+                    f"Exceção ao baixar mídia base64 ({message_id}) "
+                    f"[tentativa {attempt}/{max_attempts}]: {exc!r}"
+                )
+            if attempt < max_attempts:
+                await asyncio.sleep(2 ** attempt)  # backoff: 2s, 4s, 8s
 
         return None
 

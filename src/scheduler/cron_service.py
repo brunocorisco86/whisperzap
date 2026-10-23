@@ -242,6 +242,13 @@ async def _background_scheduler_loop():
                         health = await whatsapp_service.check_socket_health()
                         if not health.get("healthy"):
                             logger.warning(f"⚠️ [Watchdog WhatsApp] Problema no socket detectado e remediado: {health}")
+                            if not health.get("auto_healed"):
+                                from src.notifications import ntfy_service
+                                await ntfy_service.notify_system_event(
+                                    title="WhatsApp Watchdog: auto-cura falhou",
+                                    details=f"Socket da Evolution API instável e NÃO recuperado: {health}",
+                                    level="WARNING",
+                                )
                     except Exception as e:
                         logger.debug(f"Aviso no watchdog do WhatsApp Evolution API: {e}")
 
