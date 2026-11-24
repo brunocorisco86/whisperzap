@@ -1,12 +1,15 @@
+import os
 import logging
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi.responses import FileResponse
 
 logger = logging.getLogger(__name__)
 from sqlalchemy.orm import Session
 from src.contacts.models import ContactRecord
 from src.contacts.schemas import (
+    ContactAttachmentResponse,
     ContactBatchImportRequest,
     ContactBatchImportResponse,
     ContactCreate,
@@ -314,5 +317,33 @@ async def run_contacts_pipeline_endpoint(
     vcard_content = payload.get("content") if payload else None
     vcards_dir = payload.get("directory", "data/vcards") if payload else "data/vcards"
     return await contact_service.run_full_contacts_pipeline(vcard_content=vcard_content, vcards_dir=vcards_dir, db=db)
+
+
+@router.get("/{contact_id}/attachments", response_model=list[ContactAttachmentResponse])
+async def list_contact_attachments(contact_id: str, db: Session = Depends(get_db)):
+    """Lista todos os documentos e anexos armazenados para um contato (Clio)."""
+    return contact_service.list_attachments(contact_id=contact_id, db=db)
+
+
+@router.get("/attachments/{attachment_id}/download")
+async def download_contact_attachment(attachment_id: str, db: Session = Depends(get_db)):
+    """Faz download do arquivo original de um anexo salvo em Clio."""
+    rec = contact_service.get_attachment(attachment_id=attachment_id, db=db)
+    if not rec or not rec.storage_path or not os.path.exists(rec.storage_path):
+        raise HTTPException(status_code=404, detail="Anexo não encontrado no armazenamento.")
+    return FileResponse(
+        path=rec.storage_path,
+        filename=rec.filename,
+        media_type=rec.mime_type or "application/octet-stream",
+    )
+
+
+@router.delete("/attachments/{attachment_id}")
+async def delete_contact_attachment(attachment_id: str, db: Session = Depends(get_db)):
+    """Remove um anexo do banco de documentos por persona."""
+    ok = contact_service.delete_attachment(attachment_id=attachment_id, db=db)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Anexo não encontrado.")
+    return {"status": "deleted", "attachment_id": attachment_id}
 
 

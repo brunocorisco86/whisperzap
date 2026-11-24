@@ -16,12 +16,10 @@ logging.basicConfig(
 for _noisy_logger in ("httpx", "httpcore"):
     logging.getLogger(_noisy_logger).setLevel(logging.WARNING)
 
-from src.ai_gateway.router import router as ai_router
 from src.transcriber.router import router as transcriber_router
 from src.dictionary.router import router as dictionary_router
 from src.memory.router import router as memory_router
 from src.contacts.router import router as contacts_router
-from src.analytics.router import router as analytics_router
 from src.web.router import router as web_router, STATIC_DIR, require_auth
 from fastapi import Depends
 from src.audit.router import router as audit_router
@@ -111,23 +109,18 @@ if os.path.exists(STATIC_DIR):
 _protected = [Depends(require_auth)]
 app.include_router(web_router)
 app.include_router(transcriber_router, dependencies=_protected)
-app.include_router(ai_router, prefix="/api/v1/ai", dependencies=_protected)
-app.include_router(ai_router, prefix="/ai", include_in_schema=False, dependencies=_protected)
 app.include_router(dictionary_router, dependencies=_protected)
 app.include_router(memory_router, dependencies=_protected)
 app.include_router(contacts_router, dependencies=_protected)
-app.include_router(analytics_router, dependencies=_protected)
 app.include_router(audit_router, dependencies=_protected)
 app.include_router(audit_router, prefix="/api/audit", include_in_schema=False, dependencies=_protected)
 app.include_router(whatsapp_router, dependencies=_protected)
 
 # Inclusão dos roteadores sob o sub-caminho /mnemosine (protegidos por require_auth)
 app.include_router(transcriber_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
-app.include_router(ai_router, prefix="/mnemosine/api/v1/ai", include_in_schema=False, dependencies=_protected)
 app.include_router(dictionary_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
 app.include_router(memory_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
 app.include_router(contacts_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
-app.include_router(analytics_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
 app.include_router(audit_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
 app.include_router(whatsapp_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
 
@@ -261,7 +254,7 @@ async def whatsapp_qr_page(request: Request):
             const bytes = new Uint8Array(buf);
             let bin = '';
             for (const b of bytes) bin += String.fromCharCode(b);
-            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            return btoa(bin).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
         }
         async function doFido() {
             const err = document.getElementById('err');

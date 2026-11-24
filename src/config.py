@@ -35,13 +35,13 @@ class Settings(BaseSettings):
     AI_LOG_RESPONSES: bool = False
 
     # Speech-to-Text (Whisper)
-    WHISPER_MODEL: str = "small"
+    WHISPER_MODEL: str = "base"
     WHISPER_DEVICE: str = "cpu"
     WHISPER_COMPUTE_TYPE: str = "int8"
     WHISPER_MAX_CONCURRENCY: int = 1
     WHISPER_CPU_THREADS: int = 1
-    WHISPER_BEAM_SIZE: int = 2
-    WHISPER_IDLE_UNLOAD_SECONDS: int = 300  # 0 desativa o descarregamento por ociosidade
+    WHISPER_BEAM_SIZE: int = 1
+    WHISPER_IDLE_UNLOAD_SECONDS: int = 30  # Descarrega rapidamente para liberar RAM na VPS
 
     # Banco de dados e Persistência
     POSTGRES_HOST: str = "localhost"
@@ -83,6 +83,13 @@ class Settings(BaseSettings):
 
     # Threshold de Resumo Executivo em Calíope (Voz & Transcrições)
     CALIOPE_SUMMARY_MIN_CHARS: int = 250
+    CALIOPE_MAX_AUDIO_MESSAGES: int = 30
+
+    # Retenção & Pruning Diário (Evolution API + Anexos por Persona)
+    SCHEDULER_ENABLED: bool = True
+    EVOLUTION_PRUNE_DAYS: int = 30
+    EVOLUTION_IMAGE_PRUNE_HOURS: int = 24
+    ATTACHMENTS_DIR: str = "data/attachments"
 
     # Terpsícore: visibilidade de tarefas novas e envelhecimento automático do backlog (0 tokens)
     TASK_RECENT_WINDOW_HOURS: int = 48

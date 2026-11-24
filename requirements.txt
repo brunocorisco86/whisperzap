@@ -10,25 +10,17 @@ python-multipart>=0.0.9
 # Transcrição de Áudio (Speech-to-Text)
 faster-whisper>=1.0.0
 
-# Banco de Dados & Vetores & Grafos
+# Banco de Dados
 sqlalchemy>=2.0.0,<2.1.0
 psycopg2-binary>=2.9.9
-pgvector>=0.2.5
-networkx>=3.2.1
-
-# Context & Token Economy (Graphify)
-graphifyy>=0.1.0
-
-# Processamento de Linguagem Natural & Sentimento
-spacy>=3.7.0
+numpy>=1.26.0
 
 # Suite de Testes & Qualidade
 pytest>=8.1.0
 pytest-asyncio>=0.23.0
 
-# Extração e Processamento de Documentos (PDF para LLM / Fallback Local)
+# Extração leve de prévia de PDF (0 tokens)
 pymupdf>=1.24.0
-pymupdf4llm>=0.0.17
 
 # Autenticação Segura & FIDO2 / WebAuthn (YubiKey / Pico Key)
 webauthn>=2.5.0

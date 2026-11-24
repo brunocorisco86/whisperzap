@@ -155,3 +155,18 @@ class ContactBatchImportResponse(BaseModel):
     updated_count: int
     errors: list[str] = Field(default_factory=list)
     contacts: list[ContactResponse] = Field(default_factory=list)
+
+
+class ContactAttachmentResponse(BaseModel):
+    """Documento/anexo salvo no banco por persona (Clio)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    contact_id: str
+    phone_number: Optional[str] = None
+    filename: str
+    mime_type: Optional[str] = None
+    file_size: int = 0
+    extracted_preview: Optional[str] = None
+    created_at: datetime

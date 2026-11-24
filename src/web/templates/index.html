@@ -53,44 +53,23 @@
       </div>
     </div>
 
-    <!-- Sidebar Navigation -->
+    <!-- Sidebar Navigation (Escopo Enxuto: 4 Musas) -->
     <nav class="sidebar-nav">
-      <button class="tab-btn active" data-tab="tab-contacts" title="Clio — Registros Históricos & Contatos">
+      <button class="tab-btn active" data-tab="tab-contacts" title="Clio — Contatos Auto-Salvos & Banco de Anexos">
         <span class="tab-icon">📜</span>
-        <span class="tab-label"><strong>Clio</strong> <small>Contatos</small></span>
+        <span class="tab-label"><strong>Clio</strong> <small>Contatos & Anexos</small></span>
         <span class="tab-badge" id="count-contacts">0</span>
       </button>
-      <button class="tab-btn" data-tab="tab-graph" title="Urânia — Grafo de Conhecimento Neural">
-        <span class="tab-icon">✨</span>
-        <span class="tab-label"><strong>Urânia</strong> <small>Grafo Neural</small></span>
-      </button>
-      <button class="tab-btn" data-tab="tab-tasks" title="Terpsícore — Cadência & Tarefas Operacionais">
-        <span class="tab-icon">⚡</span>
-        <span class="tab-label"><strong>Terpsícore</strong> <small>Tarefas</small></span>
-        <span class="tab-badge" id="count-tasks">0</span>
-      </button>
-      <button class="tab-btn" data-tab="tab-messages" title="Calíope — Áudios, Voz & Transcrições">
+      <button class="tab-btn" data-tab="tab-messages" title="Calíope — Últimos 30 Áudios Transcritos">
         <span class="tab-icon">🎙️</span>
-        <span class="tab-label"><strong>Calíope</strong> <small>Áudios & Voz</small></span>
+        <span class="tab-label"><strong>Calíope</strong> <small>Últimos 30 Áudios</small></span>
       </button>
-      <button class="tab-btn" data-tab="tab-analytics" title="Tália — Dashboard & Métricas da Colheita">
-        <span class="tab-icon">📊</span>
-        <span class="tab-label"><strong>Tália</strong> <small>Analytics</small></span>
-      </button>
-      <button class="tab-btn" data-tab="tab-sentiment" title="Erato — Termômetro Social & Sentimentos">
-        <span class="tab-icon">💖</span>
-        <span class="tab-label"><strong>Erato</strong> <small>Sentimentos</small></span>
-      </button>
-      <button class="tab-btn" data-tab="tab-dictionary" title="Polímnia — Dicionário Léxico & Fonético">
+      <button class="tab-btn" data-tab="tab-dictionary" title="Polímnia — Dicionário Léxico para Priming do Whisper">
         <span class="tab-icon">📖</span>
         <span class="tab-label"><strong>Polímnia</strong> <small>Dicionário</small></span>
         <span class="tab-badge" id="count-dict">0</span>
       </button>
-      <button class="tab-btn" data-tab="tab-query" title="Melpômene — Oráculo de Inteligência & RAG">
-        <span class="tab-icon">🧠</span>
-        <span class="tab-label"><strong>Melpômene</strong> <small>Oráculo RAG</small></span>
-      </button>
-      <button class="tab-btn" data-tab="tab-infra" title="Euterpe — Harmonia dos Servidores & Infra">
+      <button class="tab-btn" data-tab="tab-infra" title="Euterpe — Topologia, QR Code & Auditoria">
         <span class="tab-icon">⚙️</span>
         <span class="tab-label"><strong>Euterpe</strong> <small>Topologia</small></span>
       </button>
@@ -126,11 +105,8 @@
       </div>
       <div class="status-badge status-online" id="status-db">
         <span class="dot"></span>
-        <span id="stat-graph-nodes">... nós na Memória</span>
+        <span id="stat-graph-nodes">Modo Enxuto • 0 Tokens</span>
       </div>
-      <button class="btn btn-secondary btn-sm" id="btn-open-ai-models" title="Gerenciar e Descobrir Modelos de IA Dinâmicos" onclick="window.openAiModelsModal()">
-        🤖 Modelos IA
-      </button>
       <button class="btn btn-secondary btn-sm" id="btn-open-admin-security" title="Administração: Troca de Senha e Chaves FIDO2" onclick="window.openAdminSecurityModal()">
         🔐 Segurança
       </button>
@@ -195,246 +171,6 @@
       </div>
     </section>
 
-    <!-- Tab 2: Interactive NetworkX Knowledge Graph (Urânia) -->
-    <section id="tab-graph" class="tab-content">
-      <div style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 0.75rem;">
-        <div>
-          <h2 style="font-family: var(--font-display); font-size: 1.35rem; display: flex; align-items: center; gap: 0.5rem; color: #fef08a;">
-            ✨ Urânia — Grafo de Conhecimento Neural
-          </h2>
-          <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.2rem;">
-            Mapeamento relacional vivo de pessoas, fazendas, cooperativas e fluxos de decisão do Homelab.
-          </p>
-        </div>
-      </div>
-
-      <div class="graph-toolbar">
-        <div class="graph-legend">
-          <span class="legend-item"><span class="legend-dot" style="background:#10b981"></span> Pessoas & Contatos</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#3b82f6"></span> Locais & Empresas</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#8b5cf6"></span> Projetos & Temas</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span> Sistemas (FAL, Agrocenter)</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#f97316"></span> Equipamentos (Silos)</span>
-        </div>
-        <div class="graph-controls">
-          <select id="graph-filter-mode" class="graph-filter-select" title="Filtro de período dos contatos no grafo">
-            <option value="1">📅 Hoje</option>
-            <option value="7" selected>⭐ Últimos 7 dias (Padrão)</option>
-            <option value="30">📆 Últimos 30 dias</option>
-            <option value="60">🗓️ Últimos 60 dias</option>
-            <option value="0">🌐 Todos os Contatos</option>
-          </select>
-          <input type="text" id="graph-search-node" placeholder="🔍 Focar em nó..." class="graph-search-input" title="Digite o nome de uma entidade ou pessoa para dar zoom">
-          <button class="btn btn-secondary btn-sm" id="btn-toggle-physics" title="Alterna física ativa / congelada para máxima performance mobile">
-            🧊 Física: Congelada
-          </button>
-          <button class="btn btn-secondary btn-sm" id="btn-reset-graph" title="Centralizar visão">🎯 Centralizar</button>
-          <button class="btn btn-secondary btn-sm" id="btn-reload-graph" title="Recarregar dados do grafo">🔄 Recarregar</button>
-          <button class="btn btn-primary btn-sm" id="btn-trigger-janitor" title="Aciona a Zeladora para podar termos efêmeros, ruídos e desambiguar aliases no grafo">
-            🧹 Faxina da Zeladora
-          </button>
-        </div>
-      </div>
-
-      <div class="graph-wrapper">
-        <div id="graph-canvas" class="graph-canvas"></div>
-        
-        <!-- Node Detail Side Panel -->
-        <div class="node-detail-panel" id="node-detail-panel" style="display: none;">
-          <div class="node-detail-header">
-            <h3 id="node-detail-title">Nome do Nó</h3>
-            <button class="btn-close-sm" id="btn-close-node-detail">&times;</button>
-          </div>
-          <div class="node-detail-body" id="node-detail-body">
-            <!-- Node Attributes -->
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 3: Tasks & Action Items (Terpsícore) -->
-    <section id="tab-tasks" class="tab-content">
-      <!-- Sub-visões do Terpsícore -->
-      <div class="terpsicore-subnav" style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
-        <button type="button" class="btn btn-primary btn-sm subnav-btn active" id="btn-tasks-subview-active" onclick="window.switchTerpsicoreView('active')">
-          ⚡ Tarefas Imediatas (Fluxo Normal)
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm subnav-btn" id="btn-tasks-subview-vault" onclick="window.switchTerpsicoreView('vault')">
-          🗝️ Baú de Espera (Vault & Stage) <span class="badge" id="count-vault-tasks" style="background: rgba(254, 240, 138, 0.15); color: #fef08a; margin-left: 0.3rem;">0</span>
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm subnav-btn" id="btn-tasks-subview-garden" onclick="window.switchTerpsicoreView('garden')">
-          🌸 Jardim de Realizações (Sonho ➔ Ação ➔ Resultado)
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm subnav-btn" id="btn-tasks-subview-radar" onclick="window.switchTerpsicoreView('radar')">
-          📊 Radar de Procrastinação
-        </button>
-      </div>
-
-      <div class="section-toolbar" id="tasks-toolbar">
-        <div class="search-box">
-          <span class="search-icon">🔍</span>
-          <input type="text" id="tasks-search" placeholder="Buscar tarefas, ideias ou projetos...">
-        </div>
-        <div class="filter-group">
-          <select id="tasks-filter-speaker" title="Filtrar pela pessoa de onde saiu o gatilho da tarefa">
-            <option value="">👥 Todas as Pessoas (Origem)</option>
-          </select>
-          <select id="tasks-filter-nature" title="Filtrar por natureza estratégica">
-            <option value="">🎯 Todas as Naturezas</option>
-            <option value="FAVORITE">⭐ Apenas Favoritos</option>
-            <option value="EPIC">🏛️ Objetivos Épicos</option>
-            <option value="IDEA">💡 Ideias / Sementes</option>
-          </select>
-          <select id="tasks-filter-status">
-            <option value="">Todos os Status</option>
-            <option value="PENDING" selected>Pendentes (PENDING)</option>
-            <option value="DONE">Concluídas (DONE)</option>
-            <option value="MERGED">🔗 Unificadas (MERGED)</option>
-            <option value="CANCELLED">Ignoradas (CANCELLED)</option>
-          </select>
-          <select id="tasks-filter-priority">
-            <option value="">Todas as Prioridades</option>
-            <option value="URGENT">Urgente (URGENT)</option>
-            <option value="HIGH">Alta (HIGH)</option>
-            <option value="MEDIUM">Média (MEDIUM)</option>
-            <option value="LOW">Baixa (LOW)</option>
-          </select>
-          <button class="btn btn-secondary btn-sm" id="btn-rationalize-tasks" title="Racionalizar e consolidar tarefas redundantes em subtarefas interativas com Anti-Collision Gate" onclick="window.rationalizeTasksInteractive()">
-            🧠 Racionalizar em Subtarefas
-          </button>
-          <button class="btn btn-secondary btn-sm" id="btn-merge-tasks" title="Mesclar tarefas semelhantes agrupadas por pessoa de origem (somente pendentes)" onclick="window.mergeSimilarTasks()">
-            🔀 Mesclar Semelhantes
-          </button>
-          <button class="btn btn-primary btn-sm" id="btn-merge-vault-embeddings" style="display: none;" title="Agrupar e mesclar tarefas do Baú por similaridade semântica de embeddings" onclick="window.mergeVaultTasksEmbeddings()">
-            🧬 Fusão por Embeddings
-          </button>
-        </div>
-      </div>
-
-      <!-- 1. Lista de Tarefas (Fluxo Normal e Vault) -->
-      <div id="tasks-list-section">
-        <div class="tasks-list" id="tasks-container">
-          <!-- Rendered via JS -->
-        </div>
-
-        <!-- Pagination Bar Terpsícore (Padrão Calíope) -->
-        <div class="list-pagination-bar" id="tasks-pagination-bar">
-          <button class="btn btn-secondary btn-sm" id="btn-tasks-prev" onclick="window.goToTasksPage(tasksCurrentPage - 1)" disabled>⬅️ Anterior</button>
-          <span class="pagination-info" id="tasks-pagination-info">Página 1 de 1</span>
-          <button class="btn btn-secondary btn-sm" id="btn-tasks-next" onclick="window.goToTasksPage(tasksCurrentPage + 1)" disabled>Próxima ➡️</button>
-          <div class="pagination-controls-group" style="margin-left: auto;">
-            <label for="tasks-limit-select" style="font-size: 0.82rem; color: var(--text-muted);">Itens por página:</label>
-            <select id="tasks-limit-select" class="pagination-select" onchange="window.handleTasksLimitChange(this.value)">
-              <option value="10" selected>10 tarefas</option>
-              <option value="20">20 tarefas</option>
-              <option value="50">50 tarefas</option>
-              <option value="100">100 tarefas</option>
-              <option value="all">Todas as tarefas</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. Jardim de Realizações (Sonho ➔ Ação ➔ Resultado) -->
-      <div id="garden-section" style="display: none;">
-        <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 1.5rem;">
-          <div class="kpi-card">
-            <div class="kpi-icon">🌰</div>
-            <div class="kpi-body">
-              <div class="kpi-title">Sementes Plantadas</div>
-              <div class="kpi-value" id="garden-kpi-seeds">0</div>
-              <div class="kpi-sub">Ideias & Insights gravados</div>
-            </div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-icon">⚡</div>
-            <div class="kpi-body">
-              <div class="kpi-title">Em Germinação Ativa</div>
-              <div class="kpi-value" id="garden-kpi-active">0</div>
-              <div class="kpi-sub">Tarefas no fluxo imediato</div>
-            </div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-icon">🗝️</div>
-            <div class="kpi-body">
-              <div class="kpi-title">Em Maturação no Baú</div>
-              <div class="kpi-value" id="garden-kpi-vault">0</div>
-              <div class="kpi-sub">Projetos de médio/longo prazo</div>
-            </div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-icon">🌸</div>
-            <div class="kpi-body">
-              <div class="kpi-title">Sonhos Realizados</div>
-              <div class="kpi-value" id="garden-kpi-harvested">0</div>
-              <div class="kpi-sub" id="garden-kpi-rate">Taxa de Concretização: 0%</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Banner de Inspiração -->
-        <div class="analytics-summary-banner" style="margin-bottom: 1.5rem;">
-          🌌 <b>Metamorfose da Memória:</b> Acompanhe a transformação de notas de voz em sonhos realizados. Maturação média das entregas: <strong id="garden-avg-maturation">0 dias</strong>.
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-bottom: 1.5rem;" class="garden-grid-responsive">
-          <!-- Coluna 1: Mural de Sonhos Realizados (Colheita) -->
-          <div class="chart-card">
-            <div class="chart-card-header">
-              <h3>🏆 Mural de Conquistas & Sonhos Realizados</h3>
-              <span class="chart-tag">Colheitas</span>
-            </div>
-            <div id="garden-harvest-list" style="max-height: 400px; overflow-y: auto; padding: 0.5rem 0;">
-              <!-- Rendered via JS -->
-            </div>
-          </div>
-
-          <!-- Coluna 2: Constelações de Ideias em Incubação -->
-          <div class="chart-card">
-            <div class="chart-card-header">
-              <h3>✨ Constelações de Ideias & Projetos</h3>
-              <span class="chart-tag">Incubação</span>
-            </div>
-            <div id="garden-constellations-list" style="max-height: 400px; overflow-y: auto; padding: 0.5rem 0;">
-              <!-- Rendered via JS -->
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. Radar de Procrastinação & Diagnóstico Cognitivo -->
-      <div id="radar-section" style="display: none;">
-        <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;" class="radar-grid-responsive">
-          <!-- Card do Radar Chart -->
-          <div class="chart-card">
-            <div class="chart-card-header">
-              <h3>📊 Radar de Procrastinação & Causas de Espera</h3>
-              <span class="chart-tag">6 Dimensões</span>
-            </div>
-            <div style="height: 360px; position: relative; padding: 0.5rem;">
-              <canvas id="chart-procrastination-radar"></canvas>
-            </div>
-          </div>
-
-          <!-- Card de Insights & Onde Melhorar -->
-          <div class="chart-card">
-            <div class="chart-card-header">
-              <h3>💡 Diagnóstico Cognitivo & Onde Melhorar</h3>
-              <span class="chart-tag">Ação Prática</span>
-            </div>
-            <div style="padding: 1rem 0;">
-              <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">
-                Mapeamento das forças que geram adiamento das tarefas arquivadas no Baú (Vault):
-              </div>
-              <div id="radar-insights-container" style="display: flex; flex-direction: column; gap: 0.75rem;">
-                <!-- Rendered via JS -->
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- Tab 4: Messages & Voice Transcriptions -->
     <section id="tab-messages" class="tab-content">
       <div class="section-toolbar">
@@ -443,37 +179,6 @@
           <input type="text" id="msg-search" placeholder="Buscar por remetente, transcrição, tarefa ou resumo...">
         </div>
         <div class="filter-group">
-          <select id="msg-filter-origin" title="Filtrar por tipo de mídia de origem">
-            <option value="">Todas as Origens</option>
-            <option value="AUDIO">🎙️ Áudio</option>
-            <option value="TEXT">💬 Texto</option>
-          </select>
-          <select id="msg-filter-intent">
-            <option value="">Todas as Intenções</option>
-            <option value="TASK">📋 Tarefa (TASK)</option>
-            <option value="IDEA">💡 Ideia (IDEA)</option>
-            <option value="DECISION">⚖️ Decisão (DECISION)</option>
-            <option value="PROBLEM">🚨 Problema (PROBLEM)</option>
-            <option value="EVENT">📅 Evento (EVENT)</option>
-            <option value="NOTE">📝 Nota (NOTE)</option>
-          </select>
-          <select id="msg-filter-sentiment">
-            <option value="">Todos os Sentimentos</option>
-            <option value="POSITIVE">😊 Positivo (POSITIVE)</option>
-            <option value="CONFIDENT">💪 Confiante (CONFIDENT)</option>
-            <option value="NEUTRAL">😐 Neutro (NEUTRAL)</option>
-            <option value="URGENT">🚨 Urgente (URGENT)</option>
-            <option value="ANXIOUS">😰 Ansioso (ANXIOUS)</option>
-            <option value="FRUSTRATED">😤 Frustrado (FRUSTRATED)</option>
-          </select>
-          <select id="msg-filter-prosody" title="Filtrar por Tom de Voz / Prosódia Acústica">
-            <option value="">Todos os Tons de Voz</option>
-            <option value="TENSO_URGENTE">⚡ Acelerado & Tenso</option>
-            <option value="ENERGICO">🚀 Enérgico & Dinâmico</option>
-            <option value="CALMO_ESTAVEL">🌿 Calmo & Equilibrado</option>
-            <option value="HESITANTE">🤔 Hesitante & Pausado</option>
-            <option value="NEUTRO">💬 Neutro & Estável</option>
-          </select>
           <button class="btn btn-secondary btn-sm" id="btn-refresh-messages">🔄 Atualizar</button>
         </div>
       </div>
@@ -487,182 +192,6 @@
         <button class="btn btn-secondary btn-sm" id="btn-msg-prev" disabled>⬅️ Anterior</button>
         <span class="pagination-info" id="messages-pagination-info">Página 1 de 1</span>
         <button class="btn btn-secondary btn-sm" id="btn-msg-next" disabled>Próxima ➡️</button>
-      </div>
-    </section>
-
-    <!-- Tab 5: Analytics & Dashboard Executivo -->
-    <section id="tab-analytics" class="tab-content">
-      <!-- Toolbar Analítica -->
-      <div class="analytics-toolbar">
-        <div class="analytics-controls">
-          <div class="filter-item">
-            <label for="analytics-period">📅 Período:</label>
-            <select id="analytics-period" class="form-select">
-              <option value="today">Hoje (Hoje)</option>
-              <option value="3d" selected>Últimos 3 dias (3D) — Rápido</option>
-              <option value="7d">Últimos 7 dias (7D)</option>
-              <option value="30d">Últimos 30 dias (30D)</option>
-              <option value="month">Mês Atual (Mês)</option>
-              <option value="all">Todo o Histórico (Tudo)</option>
-            </select>
-          </div>
-
-          <div class="filter-item">
-            <label for="analytics-groupby">⏱️ Agrupamento:</label>
-            <select id="analytics-groupby" class="form-select">
-              <option value="day" selected>Por Dia</option>
-              <option value="week">Por Semana</option>
-              <option value="month">Por Mês</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <button class="btn btn-secondary btn-sm" id="btn-refresh-analytics">
-            🔄 Atualizar Dashboard
-          </button>
-        </div>
-      </div>
-
-      <!-- 5 Hero KPI Cards -->
-      <div class="kpi-grid">
-        <div class="kpi-card" id="kpi-card-senders">
-          <div class="kpi-icon">👥</div>
-          <div class="kpi-body">
-            <div class="kpi-title">Pessoas em Contato</div>
-            <div class="kpi-value" id="kpi-val-senders">--</div>
-            <div class="kpi-sub" id="kpi-sub-senders">Calculando...</div>
-          </div>
-        </div>
-
-        <div class="kpi-card" id="kpi-card-messages">
-          <div class="kpi-icon">💬</div>
-          <div class="kpi-body">
-            <div class="kpi-title">Total de Interações</div>
-            <div class="kpi-value" id="kpi-val-messages">--</div>
-            <div class="kpi-sub" id="kpi-sub-messages">Calculando...</div>
-          </div>
-        </div>
-
-        <div class="kpi-card" id="kpi-card-duration">
-          <div class="kpi-icon">⏱️</div>
-          <div class="kpi-body">
-            <div class="kpi-title">Duração Média de Áudio</div>
-            <div class="kpi-value" id="kpi-val-duration">--</div>
-            <div class="kpi-sub" id="kpi-sub-duration">Calculando...</div>
-          </div>
-        </div>
-
-        <div class="kpi-card" id="kpi-card-actionability">
-          <div class="kpi-icon">🎯</div>
-          <div class="kpi-body">
-            <div class="kpi-title">Taxa de Ação (% Tarefas)</div>
-            <div class="kpi-value" id="kpi-val-actionability">--</div>
-            <div class="kpi-sub" id="kpi-sub-actionability">Calculando...</div>
-          </div>
-        </div>
-
-        <div class="kpi-card" id="kpi-card-sentiment">
-          <div class="kpi-icon">😊</div>
-          <div class="kpi-body">
-            <div class="kpi-title">Saúde do Sentimento</div>
-            <div class="kpi-value" id="kpi-val-sentiment">--</div>
-            <div class="kpi-sub" id="kpi-sub-sentiment">Calculando...</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Resumo Executivo -->
-      <div class="analytics-summary-banner" id="analytics-summary-box">
-        💡 <b>Resumo da Comunicação:</b> <span id="analytics-summary-text">Carregando inteligência executiva...</span>
-      </div>
-
-      <!-- Grid 2x2 de Gráficos -->
-      <div class="analytics-charts-grid">
-        <!-- Gráfico 1: Série Temporal -->
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <h3>📈 Pessoas em Contato & Volume no Período</h3>
-            <span class="chart-tag">Linha / Área</span>
-          </div>
-          <div class="chart-canvas-wrapper">
-            <canvas id="chart-analytics-timeseries"></canvas>
-          </div>
-        </div>
-
-        <!-- Gráfico 2: Top Interlocutores -->
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <h3>📊 Top 10 Interlocutores por Volume</h3>
-            <span class="chart-tag">Barras Horizontais</span>
-          </div>
-          <div class="chart-canvas-wrapper">
-            <canvas id="chart-analytics-senders"></canvas>
-          </div>
-        </div>
-
-        <!-- Gráfico 3: Tamanho Médio e Duração -->
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <h3>⏱️ Tamanho Médio das Mensagens & Áudio</h3>
-            <span class="chart-tag">Dual Axis</span>
-          </div>
-          <div class="chart-canvas-wrapper">
-            <canvas id="chart-analytics-size"></canvas>
-          </div>
-        </div>
-
-        <!-- Gráfico 4: Heatmap 24x7 -->
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <h3>🔥 Matriz de Horários de Pico (24h x 7d — UTC-3)</h3>
-            <span class="chart-tag">Horário de Brasília</span>
-          </div>
-          <div id="analytics-heatmap-container" class="heatmap-grid-wrapper">
-            <!-- Rendered via JS -->
-          </div>
-        </div>
-      </div>
-
-      <!-- Bloco Full-Width: WordMap Semântico & SpaCy Intelligence -->
-      <div class="chart-card" style="margin-top: 1.25rem;">
-        <div class="chart-card-header" style="flex-direction: column; align-items: stretch; gap: 0.75rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-            <h3 style="margin: 0; display: flex; align-items: center; gap: 0.5rem;">
-              🧠 Tália — Nuvem Semântica & Sintagmas Estratégicos (spaCy NLP)
-            </h3>
-            <span class="chart-tag" id="wordmap-count-tag">50 Tópicos Ativos</span>
-          </div>
-
-          <!-- Filtros Estratégicos por Pilar -->
-          <div class="wordmap-strategic-bar">
-            <button class="wordmap-filter-btn active" data-pillar="ALL">🌟 Todos os Tópicos</button>
-            <button class="wordmap-filter-btn" data-pillar="COMPOUND">🔗 Expressões Compostas</button>
-            <button class="wordmap-filter-btn" data-pillar="GARGALOS">🚨 Gargalos & Demandas</button>
-            <button class="wordmap-filter-btn" data-pillar="ZOOTECNIA">🌾 Zootecnia & Silos</button>
-            <button class="wordmap-filter-btn" data-pillar="AGRONEGOCIO">🌱 Agro & Cooperativa</button>
-            <button class="wordmap-filter-btn" data-pillar="LOGISTICA">🚚 Logística & Cargas</button>
-            <button class="wordmap-filter-btn" data-pillar="GESTAO">👔 Gestão & Diretoria</button>
-            <button class="wordmap-filter-btn" data-pillar="SISTEMAS">💻 Sistemas & ERP</button>
-            <button class="wordmap-filter-btn" data-pillar="TECNOLOGIA">🤖 IA & Homelab</button>
-          </div>
-
-          <div class="wordmap-legend">
-            <span class="legend-chip legend-gargalos">🚨 Gargalos / Dúvidas</span>
-            <span class="legend-chip legend-agronegocio">🌱 Agro & Cooperativa</span>
-            <span class="legend-chip legend-zootecnia">🌾 Zootecnia & Silos</span>
-            <span class="legend-chip legend-logistica">🚚 Logística & Cargas</span>
-            <span class="legend-chip legend-gestao">👔 Gestão & Estratégia</span>
-            <span class="legend-chip legend-sistemas">💻 Sistemas & ERP</span>
-            <span class="legend-chip legend-tecnologia">🤖 IA & Homelab</span>
-            <span class="legend-chip legend-pessoal">🏠 Pessoal & Família</span>
-            <span class="legend-chip legend-operacoes">⚡ Operações</span>
-            <span class="legend-chip legend-temas">💬 Temas Gerais</span>
-          </div>
-        </div>
-        <div class="wordmap-cloud-box" id="analytics-wordmap-container">
-          <!-- Rendered via JS -->
-        </div>
       </div>
     </section>
 
@@ -682,37 +211,14 @@
             <option value="LOGISTICA">Logística & Silos</option>
             <option value="TECNOLOGIA">Tecnologia & IA</option>
           </select>
-          <button class="btn btn-secondary" id="btn-rationalize-categories" title="Expandir e racionalizar categorias usando o Grafo Neural de Urânia e spaCy NLP" onclick="window.rationalizeCategoriesWithUrania()">
-            🔮 Racionalizar Categorias (Urânia)
-          </button>
-          <button class="btn btn-secondary" id="btn-merge-dict-terms" title="Mesclar termos semelhantes, duplicados e variações com spaCy NLP" onclick="window.mergeSimilarDictionaryTerms()">
-            🔀 Mesclar Termos (SpaCy)
-          </button>
-          <button class="btn btn-secondary" id="btn-trigger-harvest" title="Aciona o Agente Pescador para analisar termos pendentes coletados nas mensagens">
-            🎣 Rodar Pesca (19h)
-          </button>
           <button class="btn btn-primary" id="btn-open-new-term">
             + Novo Termo
           </button>
         </div>
       </div>
 
-      <!-- Buffer de Termos Não Compreendidos / Aprendizado Ativo -->
-      <div id="lexical-candidates-section" style="margin-bottom: 2rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius); padding: 1.25rem;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-          <h4 style="margin: 0; display: flex; align-items: center; gap: 0.5rem; font-size: 1rem;">
-            🎣 Buffer de Termos Dúbios & Aprendizado Ativo
-            <span id="candidates-count-badge" class="badge badge-warning" style="font-size: 0.75rem;">0 pendentes</span>
-          </h4>
-          <small style="color: var(--text-muted);">Termos coletados de áudios com dúvida fonética aguardando o Harvester das 19:00</small>
-        </div>
-        <div id="candidates-container" style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
-          <!-- Rendered via JS -->
-        </div>
-      </div>
-
       <h4 style="margin-bottom: 1rem; color: var(--text-muted); font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.5px;">
-        📖 Vocabulário Oficial Ativo (Injetado no Faster-Whisper & LLMs)
+        📖 Vocabulário Oficial Ativo (Injetado no Priming do Faster-Whisper)
       </h4>
       <div class="dictionary-grid" id="dictionary-container">
         <!-- Rendered via JS -->
@@ -723,108 +229,6 @@
         <button class="btn btn-secondary btn-sm" id="btn-dict-prev" disabled>⬅️ Anterior</button>
         <span class="pagination-info" id="dict-pagination-info">Página 1 de 1</span>
         <button class="btn btn-secondary btn-sm" id="btn-dict-next" disabled>Próxima ➡️</button>
-      </div>
-    </section>
-
-    <!-- Tab: Sentimentos & Série Temporal (Erato) -->
-    <section id="tab-sentiment" class="tab-content">
-      <div class="section-toolbar">
-        <div class="filter-group">
-          <button class="btn btn-primary btn-sm" id="btn-erato-view-3d">
-            🌟 Últimos 3 Dias (Padrão)
-          </button>
-          <button class="btn btn-secondary btn-sm" id="btn-erato-view-all">
-            🗓️ Últimos 30 Dias
-          </button>
-          <label style="font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.4rem;">
-            📅 Data:
-            <input type="date" id="sentiment-date-picker" style="background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-main); padding: 0.35rem 0.5rem; border-radius: 6px;">
-          </label>
-          <button class="btn btn-secondary btn-sm" id="btn-collect-today-sentiment" title="Força a consolidação do dia selecionado">
-            ⚡ Consolidar Hoje
-          </button>
-        </div>
-        <div class="filter-group">
-          <select id="sentiment-filter-dominant" style="background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-main); padding: 0.35rem 0.6rem; border-radius: 6px; font-size: 0.85rem;">
-            <option value="">🎭 Todos os Sentimentos</option>
-            <option value="POSITIVE">😊 Positivo (POSITIVE)</option>
-            <option value="CONFIDENT">💪 Confiante (CONFIDENT)</option>
-            <option value="NEUTRAL">😐 Neutro (NEUTRAL)</option>
-            <option value="NEGATIVE">🚨 Negativo (NEGATIVE)</option>
-            <option value="FRUSTRATED">😤 Frustrado (FRUSTRATED)</option>
-            <option value="MIXED">⚡ Misto / Oscilante (MIXED)</option>
-          </select>
-          <select id="sentiment-speaker-select" style="min-width: 240px;">
-            <option value="">Selecione uma pessoa para ver o histórico...</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Overview do Dia / Período (Termômetro Social) -->
-      <div style="margin-bottom: 1.5rem;">
-        <h3 style="font-size: 1.1rem; margin-bottom: 0.8rem; display: flex; align-items: center; gap: 0.5rem;">
-          🌡️ Termômetro das Interações <span id="sentiment-day-badge" class="badge badge-executive">Últimos 3 Dias</span>
-        </h3>
-        <div class="contacts-grid" id="sentiment-daily-container">
-          <!-- Rendered via JS -->
-        </div>
-      </div>
-
-      <!-- Painel de Série Temporal da Pessoa -->
-      <div class="card" id="sentiment-timeline-panel" style="display: none; margin-top: 1.5rem;">
-        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 1rem;">
-          <div>
-            <h3 id="timeline-speaker-name" style="margin: 0; font-size: 1.2rem; color: var(--color-primary);">Nome da Pessoa</h3>
-            <p id="timeline-speaker-meta" class="text-muted" style="margin: 0.2rem 0 0 0; font-size: 0.85rem;">Papel • Total de Dias Rastreados</p>
-          </div>
-          <div id="timeline-overall-badge"></div>
-        </div>
-        <div class="card-body" style="padding-top: 1rem;">
-          <h4 style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 0.8rem;">📈 Evolução Diária do Humor & Tom Emocional</h4>
-          <div id="timeline-points-container" style="display: flex; flex-direction: column; gap: 0.8rem;">
-            <!-- Rendered via JS -->
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 6: Live Query & Memory Test (Melpômene) -->
-    <section id="tab-query" class="tab-content">
-      <div class="card query-card">
-        <div class="card-header">
-          <h2>💬 Melpômene — Oráculo de Inteligência & RAG Neural</h2>
-          <p class="text-muted">Consulte a sabedoria acumulada de Mnemosine, recuperando memórias, tarefas e o Grafo de Conhecimento em tempo real.</p>
-        </div>
-        
-        <div class="query-input-group">
-          <input type="text" id="query-input" placeholder="Ex: Quem é minha esposa? Ou: Quais os pilares de entrega de ração?" autocomplete="off">
-          <button class="btn btn-primary" id="btn-run-query">
-            ⚡ Perguntar
-          </button>
-        </div>
-
-        <div class="quick-prompts">
-          <span>Sugestões rápidas:</span>
-          <button class="btn-chip" onclick="setQuery('Quem é minha esposa?')">Quem é minha esposa?</button>
-          <button class="btn-chip" onclick="setQuery('Qual o telefone da Debora Patel Conter?')">Telefone da Debora</button>
-          <button class="btn-chip" onclick="setQuery('Quais os dados do Roberto Diretor e João Silva na C.Vale?')">Roberto & João C.Vale</button>
-          <button class="btn-chip" onclick="setQuery('Quais são os 3 pilares para resolver a entrega de ração?')">Logística de Ração</button>
-          <button class="btn-chip" onclick="setQuery('O que é FAL e como funciona no lote avícola?')">FAL Zootecnia</button>
-        </div>
-
-        <!-- Query Result -->
-        <div class="query-result-box" id="query-result-box" style="display: none;">
-          <div class="result-header">
-            <h3>🤖 Resposta do Oráculo Melpômene</h3>
-            <span class="badge badge-info" id="query-time">...</span>
-          </div>
-          <div class="result-body markdown-body" id="query-answer">
-            <!-- Rendered Answer -->
-          </div>
-          <div class="result-meta" id="query-meta">
-            <!-- Metadata: Graph Connections, Citations -->
-          </div>
-        </div>
       </div>
     </section>
 
@@ -925,162 +329,42 @@
         </div>
 
         <div class="env-hub-grid" style="padding: 1.25rem;">
-          
-          <!-- Card: Evolution API & Manager -->
+          <!-- Card: Evolution API & Scanner QR -->
           <div class="env-card">
             <div class="env-card-header">
               <div class="env-icon" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);">🟢</div>
               <div class="env-header-text">
-                <h3 class="env-title">Evolution API & Manager</h3>
-                <span class="env-badge badge-active">Porta 8085 /manager/</span>
+                <h3 class="env-title">Evolution API (WhatsApp)</h3>
+                <span class="env-badge badge-active">Conector Ativo</span>
               </div>
             </div>
-            <p class="env-desc">Engine WhatsApp Baileys com Console Web Oficial (Evolution Manager) para gestão de instâncias, webhooks e mensagens.</p>
-            <div class="env-meta">
-              <span><strong>Console Oficial:</strong> /manager/</span>
-              <span><strong>Instância:</strong> whisperzap</span>
-            </div>
+            <p class="env-desc">Engine WhatsApp Baileys compartilhada com Piscicultura Patel, com pruning diário às 03:30 (30d histórico, imagens 24h).</p>
             <div class="env-actions">
-              <a href="http://179.197.73.80:8085/manager/" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm env-btn" style="border-color: #10b981; background: rgba(16,185,129,0.15); color: #6ee7b7;" title="Abrir o Console Oficial Evolution Manager">
-                🎛️ Evolution Manager
-              </a>
-              <a href="/whatsapp-qr" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Abrir interface rápida de pareamento WhatsApp com QR Code">
+              <a href="/mnemosine/whatsapp-qr" target="_blank" class="btn btn-primary btn-sm env-btn" style="border-color: #10b981; background: rgba(16,185,129,0.15); color: #6ee7b7;">
                 📱 Scanner QR
               </a>
-            </div>
-          </div>
-
-          <!-- Card: Native Webhook & WhatsApp Engine -->
-          <div class="env-card">
-            <div class="env-card-header">
-              <div class="env-icon" style="background: rgba(14, 165, 233, 0.15); color: #0ea5e9; border: 1px solid rgba(14, 165, 233, 0.3);">⚡</div>
-              <div class="env-header-text">
-                <h3 class="env-title">Webhook Nativo (Monólito)</h3>
-                <span class="env-badge badge-active">FastAPI /api/v1/whatsapp</span>
-              </div>
-            </div>
-            <p class="env-desc">Motor in-process em Python para processamento direto de áudios WhatsApp, Whisper, AI Gateway e persistência sem intermediários.</p>
-            <div class="env-meta">
-              <span><strong>Endpoint:</strong> /api/v1/whatsapp/webhook</span>
-              <span><strong>Latência:</strong> In-Process (~0ms overhead)</span>
-            </div>
-            <div class="env-actions">
-              <a href="/docs#/WhatsApp%20%26%20Webhooks" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Ver documentação dos endpoints nativos do WhatsApp">
-                📑 Endpoints WhatsApp
+              <a href="/mnemosine/api/whatsapp/status" target="_blank" class="btn btn-secondary btn-sm env-btn">
+                📡 Status Socket
               </a>
             </div>
           </div>
 
-          <!-- Card: NousResearch Hermes Autonomous Agent -->
-          <div class="env-card">
-            <div class="env-card-header">
-              <div class="env-icon" style="background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3);">🤖</div>
-              <div class="env-header-text">
-                <h3 class="env-title">Hermes Agent (NousResearch)</h3>
-                <span class="env-badge badge-active">Raciocínio & RAG</span>
-              </div>
-            </div>
-            <p class="env-desc">Agente autônomo com memória de longo prazo, raciocínio multietapas, busca GraphRAG vetorial e execução de ferramentas.</p>
-            <div class="env-meta">
-              <span><strong>Engine:</strong> Nous Hermes / DeepSeek</span>
-              <span><strong>Status:</strong> Docker hermes_agent</span>
-            </div>
-            <div class="env-actions">
-              <a href="/docs#/search/query_hermes_rag_api_v1_memory_query_hermes_post" target="_blank" class="btn btn-secondary btn-sm env-btn" style="border-color: #a855f7; color: #d8b4fe;" title="Testar RAG interativo do Hermes Agent">
-                🧠 Query Hermes RAG
-              </a>
-            </div>
-          </div>
-
-          <!-- Card: Faster-Whisper ASR & Acoustic Engine -->
+          <!-- Card: Faster-Whisper ASR -->
           <div class="env-card">
             <div class="env-card-header">
               <div class="env-icon" style="background: rgba(236, 72, 153, 0.15); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.3);">🎙️</div>
               <div class="env-header-text">
-                <h3 class="env-title">Faster-Whisper ASR Engine</h3>
-                <span class="env-badge badge-active">CTranslate2 Local</span>
+                <h3 class="env-title">Calíope · Faster-Whisper</h3>
+                <span class="env-badge badge-active">Low Footprint (0 Tokens)</span>
               </div>
             </div>
-            <p class="env-desc">Motor local de transcrição neural de alta precisão com priming dinâmico de termos avícolas C.Vale e análise de prosódia acústica.</p>
-            <div class="env-meta">
-              <span><strong>Latência:</strong> ~2.0s por áudio</span>
-              <span><strong>Idioma:</strong> Português (PT-BR)</span>
-            </div>
+            <p class="env-desc">Transcrição local via ffmpeg + CTranslate2 int8 com priming de Polímnia, descarga em 30s e retenção das últimas 30 falas.</p>
             <div class="env-actions">
-              <a href="/docs#/transcription" target="_blank" class="btn btn-secondary btn-sm env-btn" style="border-color: #ec4899; color: #fbcfe8;" title="Ver endpoints do Whisper">
-                🎧 Pipeline ASR
+              <a href="/mnemosine/api/v1/memory/messages?limit=30" target="_blank" class="btn btn-secondary btn-sm env-btn" style="border-color: #ec4899; color: #fbcfe8;">
+                🎧 JSON Últimos 30 Áudios
               </a>
-            </div>
-          </div>
-
-          <!-- Card: Urânia 3D Vector Space & Knowledge Graph -->
-          <div class="env-card">
-            <div class="env-card-header">
-              <div class="env-icon" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">🌌</div>
-              <div class="env-header-text">
-                <h3 class="env-title">Urânia: Espaço Vetorial 3D</h3>
-                <span class="env-badge badge-active">Point Cloud Sem Rótulos</span>
-              </div>
-            </div>
-            <p class="env-desc">Projeção tridimensional (PCA/SVD) dos embeddings vetoriais (768D) em nuvem de pontos geométrica 3D pura, exportável para Blender e CAD.</p>
-            <div class="env-meta">
-              <span><strong>Formatos:</strong> .PLY / .OBJ / JSON 3D</span>
-              <span><strong>Modo:</strong> Unlabeled Pure Geometry</span>
-            </div>
-            <div class="env-actions">
-              <a href="/api/v1/memory/vector-space-3d?format=ply" download class="btn btn-secondary btn-sm env-btn" style="border-color: #38bdf8; color: #bae6fd;" title="Baixar Nuvem de Pontos 3D em formato .PLY (Blender / MeshLab)">
-                📐 Exportar .PLY 3D
-              </a>
-              <a href="/api/v1/memory/vector-space-3d?format=obj" download class="btn btn-secondary btn-sm env-btn" title="Baixar Modelo 3D em Wavefront .OBJ">
-                📦 .OBJ
-              </a>
-              <a href="/api/v1/memory/vector-space-3d?format=json" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Ver Coordenadas XYZ em JSON">
-                📊 JSON
-              </a>
-            </div>
-          </div>
-
-          <!-- Card: FastAPI OpenAPI / Swagger Documentation -->
-          <div class="env-card">
-            <div class="env-card-header">
-              <div class="env-icon" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3);">📘</div>
-              <div class="env-header-text">
-                <h3 class="env-title">Hermes API Docs</h3>
-                <span class="env-badge badge-active">FastAPI /docs</span>
-              </div>
-            </div>
-            <p class="env-desc">Documentação interativa Swagger UI e ReDoc com todos os endpoints de memória, contatos, tarefas e AI Gateway.</p>
-            <div class="env-meta">
-              <span><strong>OpenAPI:</strong> 3.1.0</span>
-              <span><strong>Versão API:</strong> v0.2.0</span>
-            </div>
-            <div class="env-actions">
-              <a href="/docs" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Abrir Swagger UI interativo">
-                📑 Swagger UI
-              </a>
-              <a href="/redoc" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Abrir documentação ReDoc">
-                📚 ReDoc
-              </a>
-            </div>
-          </div>
-
-          <!-- Card: AI Model Registry & Routing -->
-          <div class="env-card">
-            <div class="env-card-header">
-              <div class="env-icon" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6; border: 1px solid rgba(139, 92, 246, 0.3);">🧠</div>
-              <div class="env-header-text">
-                <h3 class="env-title">AI Gateway & Model Registry</h3>
-                <span class="env-badge badge-active">Gemini 3.1 Flash-Lite</span>
-              </div>
-            </div>
-            <p class="env-desc">Gestor inteligente de LLMs, fallbacks automáticos, extração de entidades, síntese de memórias e orquestração de prompts.</p>
-            <div class="env-meta">
-              <span><strong>Fallback:</strong> Gemini 3.6 / OpenRouter</span>
-              <span><strong>Tokens:</strong> Otimizado</span>
-            </div>
-            <div class="env-actions">
-              <a href="/api/v1/ai/models" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Visualizar catálogo de modelos registrados">
-                📋 Registro de Modelos
+              <a href="/mnemosine/api/v1/memory/stats" target="_blank" class="btn btn-secondary btn-sm env-btn">
+                📊 Estatísticas
               </a>
             </div>
           </div>
@@ -1095,41 +379,35 @@
               </div>
             </div>
             <p class="env-desc">Rastreamento de auditoria e segurança em tempo real com retenção rotativa de logs e métricas de latência.</p>
-            <div class="env-meta">
-              <span><strong>Retenção:</strong> 30 dias</span>
-              <span><strong>Rotação:</strong> 10MB</span>
-            </div>
             <div class="env-actions">
-              <a href="/api/v1/audit/logs?limit=50" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Consultar logs de auditoria recentes em JSON">
-                🔍 Ver Logs de Auditoria
+              <a href="/mnemosine/api/v1/audit/logs?limit=50" target="_blank" class="btn btn-secondary btn-sm env-btn">
+                🔍 Ver Logs (JSON)
               </a>
-              <a href="/api/v1/audit/stats" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Ver métricas de auditoria">
+              <a href="/mnemosine/api/v1/audit/stats" target="_blank" class="btn btn-secondary btn-sm env-btn">
                 📊 Estatísticas
               </a>
             </div>
           </div>
 
-          <!-- Card: PostgreSQL 16 + pgvector Database -->
+          <!-- Card: PostgreSQL 16 -->
           <div class="env-card">
             <div class="env-card-header">
               <div class="env-icon" style="background: rgba(14, 165, 233, 0.15); color: #0ea5e9; border: 1px solid rgba(14, 165, 233, 0.3);">🗄️</div>
               <div class="env-header-text">
-                <h3 class="env-title">PostgreSQL 16 + pgvector</h3>
+                <h3 class="env-title">PostgreSQL 16 (Clio & Calíope)</h3>
                 <span class="env-badge badge-active">Porta 5432</span>
               </div>
             </div>
-            <p class="env-desc">Banco de dados relacional e vetorial com suporte a índices HNSW para recuperação semântica rápida (GraphRAG).</p>
-            <div class="env-meta">
-              <span><strong>Extensão:</strong> vector</span>
-              <span><strong>Dimensões:</strong> 768 / 1536</span>
-            </div>
+            <p class="env-desc">Persistência relacional enxuta para contatos auto-salvos, banco de anexos por persona e últimas 30 transcrições.</p>
             <div class="env-actions">
-              <a href="/api/v1/memory/health" target="_blank" class="btn btn-secondary btn-sm env-btn" title="Verificar integridade do banco e memórias">
+              <a href="/mnemosine/api/v1/memory/health" target="_blank" class="btn btn-secondary btn-sm env-btn">
                 🩺 Health Check DB
+              </a>
+              <a href="/health" target="_blank" class="btn btn-secondary btn-sm env-btn">
+                💚 API Health
               </a>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -1708,6 +986,22 @@
         <div class="modal-footer" style="margin-top: 1.25rem; display: flex; justify-content: flex-end;">
           <button type="button" class="btn btn-secondary" onclick="window.closeAdminSecurityModal()">Fechar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Banco de Anexos por Persona (Clio) -->
+  <div class="modal-backdrop" id="modal-contact-attachments" style="display: none;">
+    <div class="modal-dialog" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 id="att-modal-title">📎 Documentos & Anexos</h3>
+        <button type="button" class="btn-close" onclick="window.closeContactAttachmentsModal()">×</button>
+      </div>
+      <div class="modal-body" id="att-modal-body" style="max-height: 60vh; overflow-y: auto;">
+        <p class="text-muted">Carregando documentos...</p>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: flex-end; margin-top: 1rem;">
+        <button type="button" class="btn btn-secondary" onclick="window.closeContactAttachmentsModal()">Fechar</button>
       </div>
     </div>
   </div>

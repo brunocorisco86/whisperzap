@@ -17,8 +17,10 @@ from src.contacts.schemas import (
     ContactUpdate,
 )
 from src.memory.database import SessionLocal
-from src.memory.graph import knowledge_graph
 from src.config import settings
+
+# Grafo Urânia desativado no modo enxuto para economizar ~66 MB de RAM no boot
+knowledge_graph = None
 
 import hashlib
 import re
@@ -803,29 +805,8 @@ class ContactService:
                 db.close()
 
     def _sync_contact_to_graph(self, contact: ContactRecord) -> None:
-        """Cria/atualiza conexões ricas no Grafo NetworkX para o contato."""
-        try:
-            knowledge_graph.add_node(
-                contact.name,
-                category="PERSON",
-                role=contact.role,
-                phone=contact.phone_number,
-                company=contact.company,
-                weight=calculate_effective_weight(contact),
-                can_generate_tasks=bool(getattr(contact, "can_generate_tasks", False)),
-                last_interaction_at=contact.last_interaction_at.isoformat() if contact.last_interaction_at else None,
-            )
-
-            if contact.company:
-                knowledge_graph.add_node(contact.company, category="LOCATION")
-                knowledge_graph.add_edge(contact.name, contact.company, relation=f"AFFILIATED_AS_{contact.role}")
-
-            if contact.projects_json:
-                for proj in contact.projects_json:
-                    knowledge_graph.add_node(proj, category="PROJECT")
-                    knowledge_graph.add_edge(contact.name, proj, relation="WORKS_ON")
-        except Exception as e:
-            logger.warning(f"Erro ao sincronizar contato {contact.name} com o grafo: {e}")
+        """No-op no modo enxuto (Urânia/NetworkX desativado para economia de RAM)."""
+        return None
 
     def import_batch_from_text(self, raw_text: str, db: Session | None = None) -> ContactBatchImportResponse:
         """Importa contatos em lote a partir de uma Tabela Markdown (.md) ou Array JSON (.json)."""
@@ -1008,43 +989,41 @@ class ContactService:
                             {"assignee": canonical.name}, synchronize_session=False
                         )
 
-                        # 3. Redireciona arestas e nós no Grafo MUSA
-                        with knowledge_graph._lock:
-                            g = knowledge_graph.graph
-                            if g.has_node(duplicate.name) and g.has_node(canonical.name):
-                                # Arestas de entrada
-                                for u, _, edge_data in list(g.in_edges(duplicate.name, data=True)):
-                                    if u != canonical.name:
-                                        knowledge_graph.add_edge(
-                                            source=u,
-                                            target=canonical.name,
-                                            relation=edge_data.get("relation", "RELATED_TO"),
-                                            weight=edge_data.get("weight", 1.0),
-                                        )
-                                # Arestas de saída
-                                for _, v, edge_data in list(g.out_edges(duplicate.name, data=True)):
-                                    if v != canonical.name:
-                                        knowledge_graph.add_edge(
-                                            source=canonical.name,
-                                            target=v,
-                                            relation=edge_data.get("relation", "RELATED_TO"),
-                                            weight=edge_data.get("weight", 1.0),
-                                        )
-                                knowledge_graph.graph.nodes[canonical.name]["mentions"] = (
-                                    knowledge_graph.graph.nodes[canonical.name].get("mentions", 1)
-                                    + knowledge_graph.graph.nodes[duplicate.name].get("mentions", 1)
-                                )
-                                knowledge_graph.graph.remove_node(duplicate.name)
-                                knowledge_graph._save()
-                            elif g.has_node(duplicate.name) and not g.has_node(canonical.name):
-                                # Renomeia o nó
-                                knowledge_graph.add_node(canonical.name, category="PERSON")
-                                for u, _, edge_data in list(g.in_edges(duplicate.name, data=True)):
-                                    knowledge_graph.add_edge(u, canonical.name, edge_data.get("relation", "RELATED_TO"))
-                                for _, v, edge_data in list(g.out_edges(duplicate.name, data=True)):
-                                    knowledge_graph.add_edge(canonical.name, v, edge_data.get("relation", "RELATED_TO"))
-                                knowledge_graph.graph.remove_node(duplicate.name)
-                                knowledge_graph._save()
+                        # 3. Redireciona arestas e nós no Grafo MUSA (se ativo)
+                        if knowledge_graph is not None:
+                            with knowledge_graph._lock:
+                                g = knowledge_graph.graph
+                                if g.has_node(duplicate.name) and g.has_node(canonical.name):
+                                    for u, _, edge_data in list(g.in_edges(duplicate.name, data=True)):
+                                        if u != canonical.name:
+                                            knowledge_graph.add_edge(
+                                                source=u,
+                                                target=canonical.name,
+                                                relation=edge_data.get("relation", "RELATED_TO"),
+                                                weight=edge_data.get("weight", 1.0),
+                                            )
+                                    for _, v, edge_data in list(g.out_edges(duplicate.name, data=True)):
+                                        if v != canonical.name:
+                                            knowledge_graph.add_edge(
+                                                source=canonical.name,
+                                                target=v,
+                                                relation=edge_data.get("relation", "RELATED_TO"),
+                                                weight=edge_data.get("weight", 1.0),
+                                            )
+                                    knowledge_graph.graph.nodes[canonical.name]["mentions"] = (
+                                        knowledge_graph.graph.nodes[canonical.name].get("mentions", 1)
+                                        + knowledge_graph.graph.nodes[duplicate.name].get("mentions", 1)
+                                    )
+                                    knowledge_graph.graph.remove_node(duplicate.name)
+                                    knowledge_graph._save()
+                                elif g.has_node(duplicate.name) and not g.has_node(canonical.name):
+                                    knowledge_graph.add_node(canonical.name, category="PERSON")
+                                    for u, _, edge_data in list(g.in_edges(duplicate.name, data=True)):
+                                        knowledge_graph.add_edge(u, canonical.name, edge_data.get("relation", "RELATED_TO"))
+                                    for _, v, edge_data in list(g.out_edges(duplicate.name, data=True)):
+                                        knowledge_graph.add_edge(canonical.name, v, edge_data.get("relation", "RELATED_TO"))
+                                    knowledge_graph.graph.remove_node(duplicate.name)
+                                    knowledge_graph._save()
 
                         # 4. Remove o registro duplicado
                         db.delete(duplicate)
@@ -1431,6 +1410,190 @@ class ContactService:
             "graph_stats": {"nodes": total_nodes, "edges": total_edges},
             "details": logs,
         }
+
+    def ensure_contact_exists(
+        self,
+        phone: str,
+        push_name: str = "",
+        db: Session | None = None,
+    ) -> Optional[ContactRecord]:
+        """Auto-salva ou atualiza last_interaction_at do contato em Clio ao receber mensagem individual."""
+        import re
+        from src.contacts.models import utc_now
+
+        digits = re.sub(r"\D", "", str(phone or ""))
+        if not digits or len(digits) < 8:
+            return None
+
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+
+        try:
+            rec = self.get_contact_by_phone(digits, db=db)
+            clean_name = (push_name or "").strip()
+            if rec:
+                rec.last_interaction_at = utc_now()
+                if clean_name and rec.name.isdigit() and not clean_name.isdigit():
+                    rec.name = clean_name[:140]
+                rec.updated_at = utc_now()
+                db.commit()
+                db.refresh(rec)
+                invalidate_contacts_cache()
+                return rec
+
+            display_name = clean_name[:140] if clean_name else digits
+            cid = generate_contact_id(display_name, digits)
+            if not cid:
+                cid = f"wa_{digits[-12:]}"
+
+            existing_id = db.query(ContactRecord).filter(ContactRecord.id == cid).first()
+            if existing_id:
+                existing_id.last_interaction_at = utc_now()
+                db.commit()
+                db.refresh(existing_id)
+                return existing_id
+
+            rec = ContactRecord(
+                id=cid,
+                phone_number=digits,
+                name=display_name,
+                role="UNKNOWN",
+                last_interaction_at=utc_now(),
+            )
+            db.add(rec)
+            db.commit()
+            db.refresh(rec)
+            invalidate_contacts_cache()
+            logger.info(f"📜 [Clio Auto-Save] Contato salvo automaticamente: {display_name} ({digits})")
+            return rec
+        except Exception as exc:
+            db.rollback()
+            logger.warning(f"⚠️ [Clio Auto-Save] Falha ao salvar contato ({digits}): {exc}")
+            return None
+        finally:
+            if should_close:
+                db.close()
+
+    def save_attachment(
+        self,
+        contact_id: str,
+        phone_number: str,
+        filename: str,
+        file_bytes: bytes,
+        mime_type: Optional[str] = None,
+        extracted_preview: Optional[str] = None,
+        db: Session | None = None,
+    ):
+        """Salva um documento/anexo em disco e registra em contact_attachments vinculado à persona."""
+        import os
+        import re
+        import uuid
+        from src.contacts.models import ContactAttachmentRecord
+
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+
+        try:
+            safe_cid = re.sub(r"[^a-zA-Z0-9_-]", "_", contact_id)
+            safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", os.path.basename(filename or "documento.bin"))[:180]
+            base_dir = getattr(settings, "ATTACHMENTS_DIR", "data/attachments")
+            target_dir = os.path.join(base_dir, safe_cid)
+            os.makedirs(target_dir, exist_ok=True)
+
+            att_id = str(uuid.uuid4())
+            disk_name = f"{att_id[:8]}_{safe_name}"
+            storage_path = os.path.join(target_dir, disk_name)
+            with open(storage_path, "wb") as fp:
+                fp.write(file_bytes)
+
+            rec = ContactAttachmentRecord(
+                id=att_id,
+                contact_id=contact_id,
+                phone_number=phone_number,
+                filename=filename or safe_name,
+                mime_type=mime_type or "application/octet-stream",
+                file_size=len(file_bytes),
+                storage_path=storage_path,
+                extracted_preview=(extracted_preview or "")[:1500] or None,
+            )
+            db.add(rec)
+            db.commit()
+            db.refresh(rec)
+            logger.info(f"📎 [Clio Anexos] Documento '{filename}' ({len(file_bytes)} bytes) salvo para {contact_id}")
+            return rec
+        except Exception as exc:
+            db.rollback()
+            logger.error(f"❌ [Clio Anexos] Erro ao salvar anexo: {exc}")
+            return None
+        finally:
+            if should_close:
+                db.close()
+
+    def list_attachments(self, contact_id: str, db: Session | None = None):
+        """Lista todos os documentos/anexos salvos para uma persona."""
+        from src.contacts.models import ContactAttachmentRecord
+
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+        try:
+            return (
+                db.query(ContactAttachmentRecord)
+                .filter(ContactAttachmentRecord.contact_id == contact_id)
+                .order_by(ContactAttachmentRecord.created_at.desc())
+                .all()
+            )
+        finally:
+            if should_close:
+                db.close()
+
+    def get_attachment(self, attachment_id: str, db: Session | None = None):
+        """Obtém um anexo pelo ID."""
+        from src.contacts.models import ContactAttachmentRecord
+
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+        try:
+            return (
+                db.query(ContactAttachmentRecord)
+                .filter(ContactAttachmentRecord.id == attachment_id)
+                .first()
+            )
+        finally:
+            if should_close:
+                db.close()
+
+    def delete_attachment(self, attachment_id: str, db: Session | None = None) -> bool:
+        """Remove o registro e o arquivo físico de um anexo."""
+        import os
+        from src.contacts.models import ContactAttachmentRecord
+
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+        try:
+            rec = db.query(ContactAttachmentRecord).filter(ContactAttachmentRecord.id == attachment_id).first()
+            if not rec:
+                return False
+            if rec.storage_path and os.path.exists(rec.storage_path):
+                try:
+                    os.remove(rec.storage_path)
+                except Exception:
+                    pass
+            db.delete(rec)
+            db.commit()
+            return True
+        finally:
+            if should_close:
+                db.close()
 
 
 contact_service = ContactService()

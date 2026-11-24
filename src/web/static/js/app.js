@@ -210,7 +210,6 @@ async function handleAuthLogin() {
       loadStats();
       loadContacts();
       loadDictionary();
-      loadGraphData();
     } else {
       if (errorMsg) {
         errorMsg.textContent = '❌ Senha incorreta. Tente novamente.';
@@ -269,7 +268,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadStats();
     loadContacts();
     loadDictionary();
-    loadGraphData();
   }
 
   // Search & Filter Listeners
@@ -657,7 +655,9 @@ async function loadStats() {
     const res = await fetch('/api/v1/memory/stats');
     if (res.ok) {
       const data = await res.json();
-      statGraphNodesEl.textContent = `${data.graph_nodes || 32} nós na Memória`;
+      if (statGraphNodesEl) {
+        statGraphNodesEl.textContent = `Modo Enxuto • ${data.total_messages || 0} áudios • ${data.total_attachments || 0} anexos`;
+      }
     }
   } catch (err) {
     console.error('Erro ao carregar métricas:', err);
@@ -759,7 +759,6 @@ async function loadDictionary() {
       countDictEl.textContent = allDictionaryTerms.length;
       renderDictionary();
     }
-    await loadCandidates();
   } catch (err) {
     console.error('Erro ao carregar dicionário:', err);
   }
@@ -1246,11 +1245,16 @@ function renderContacts() {
         </div>
 
         <div class="contact-actions">
-          ${cleanPhone ? `
-            <button class="btn btn-secondary btn-sm" onclick="fetchWhatsAppAvatar('${cleanPhone}')" title="Buscar foto oficial do perfil no WhatsApp">
-              📸 Foto
+          <div style="display: flex; gap: 0.4rem; align-items: center;">
+            ${cleanPhone ? `
+              <button class="btn btn-secondary btn-sm" onclick="fetchWhatsAppAvatar('${cleanPhone}')" title="Buscar foto oficial do perfil no WhatsApp">
+                📸 Foto
+              </button>
+            ` : ''}
+            <button class="btn btn-secondary btn-sm" onclick="window.openContactAttachmentsModal('${c.id}', '${(c.name || '').replace(/'/g, "\\'")}')" title="Ver banco de documentos/anexos desta persona">
+              📎 Anexos
             </button>
-          ` : '<span></span>'}
+          </div>
 
           <div style="display: flex; gap: 0.4rem; align-items: center;">
             <button class="btn btn-secondary btn-sm" onclick="toggleContactFavorite('${c.id || cleanPhone || c.name}')" title="Alternar favorito">
@@ -4980,6 +4984,71 @@ async function handleFido2Login() {
   }
 }
 window.handleFido2Login = handleFido2Login;
+
+// --- Banco de Anexos por Persona (Clio) ---
+async function openContactAttachmentsModal(contactId, contactName) {
+  const modal = document.getElementById('modal-contact-attachments');
+  const titleEl = document.getElementById('att-modal-title');
+  const bodyEl = document.getElementById('att-modal-body');
+  if (!modal || !bodyEl) return;
+
+  const basePath = window.location.pathname.startsWith('/mnemosine') ? '/mnemosine' : '';
+  if (titleEl) titleEl.textContent = `📎 Documentos de ${contactName || contactId}`;
+  bodyEl.innerHTML = '<p class="text-muted">Carregando documentos salvos...</p>';
+  modal.style.display = 'flex';
+
+  try {
+    const res = await fetch(`/api/v1/contacts/${encodeURIComponent(contactId)}/attachments`);
+    if (!res.ok) throw new Error('Falha ao carregar anexos');
+    const items = await res.json();
+    if (!items || items.length === 0) {
+      bodyEl.innerHTML = '<p class="text-muted">Nenhum documento salvo para esta persona até o momento.</p>';
+      return;
+    }
+    bodyEl.innerHTML = items.map(att => {
+      const kb = Math.max(1, Math.round((att.file_size || 0) / 1024));
+      const dt = att.created_at ? new Date(att.created_at).toLocaleString('pt-BR') : '';
+      const dlUrl = `${basePath}/api/v1/contacts/attachments/${encodeURIComponent(att.id)}/download`;
+      return `
+        <div style="border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 0.85rem; margin-bottom: 0.75rem; background: rgba(255,255,255,0.02);">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <div>
+              <strong>📄 ${att.filename}</strong>
+              <div style="font-size: 0.78rem; color: var(--text-muted);">${kb} KB • ${dt}</div>
+            </div>
+            <div style="display: flex; gap: 0.4rem;">
+              <a href="${dlUrl}" target="_blank" class="btn btn-primary btn-sm">⬇️ Baixar</a>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.deleteContactAttachment('${att.id}', '${contactId}', '${(contactName || '').replace(/'/g, "\\'")}')">🗑️</button>
+            </div>
+          </div>
+          ${att.extracted_preview ? `<p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.5rem; line-height: 1.4;">${att.extracted_preview}</p>` : ''}
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    bodyEl.innerHTML = `<p style="color: #f87171;">❌ ${err.message}</p>`;
+  }
+}
+
+function closeContactAttachmentsModal() {
+  const modal = document.getElementById('modal-contact-attachments');
+  if (modal) modal.style.display = 'none';
+}
+
+async function deleteContactAttachment(attId, contactId, contactName) {
+  try {
+    const res = await fetch(`/api/v1/contacts/attachments/${encodeURIComponent(attId)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Falha ao excluir anexo');
+    showToast('🗑️ Anexo removido.');
+    openContactAttachmentsModal(contactId, contactName);
+  } catch (err) {
+    showToast('❌ ' + err.message, 'error');
+  }
+}
+
+window.openContactAttachmentsModal = openContactAttachmentsModal;
+window.closeContactAttachmentsModal = closeContactAttachmentsModal;
+window.deleteContactAttachment = deleteContactAttachment;
 
 
 

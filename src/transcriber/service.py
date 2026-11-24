@@ -4,14 +4,16 @@ import os
 import asyncio
 import ctypes
 import gc
+import shutil
+import subprocess
 import threading
 import logging
-from typing import BinaryIO, Optional, Tuple, List
+from typing import BinaryIO, Optional, Tuple, List, Any
+import numpy as np
 from sqlalchemy.orm import Session
 
 from src.config import settings
 from src.transcriber.schemas import TranscriptionSegment
-from src.transcriber.prosody_analyzer import prosody_analyzer, ProsodyMetrics
 from src.dictionary.service import dictionary_service
 from src.memory.database import SessionLocal
 
@@ -152,15 +154,39 @@ class WhisperService:
             finally:
                 self._schedule_idle_unload()
 
+    def _decode_audio_ffmpeg(self, audio_path_or_file: str | BinaryIO) -> Any:
+        """Decodifica áudio para array float32 16kHz mono via ffmpeg, evitando bug do PyAV 19 (metadata_errors)."""
+        if not isinstance(audio_path_or_file, str) or not os.path.exists(audio_path_or_file):
+            return audio_path_or_file
+        if not shutil.which("ffmpeg"):
+            return audio_path_or_file
+        try:
+            proc = subprocess.run(
+                [
+                    "ffmpeg", "-nostdin", "-threads", "1", "-i", audio_path_or_file,
+                    "-f", "f32le", "-acodec", "pcm_f32le", "-ar", "16000", "-ac", "1", "pipe:1",
+                ],
+                capture_output=True,
+                check=True,
+                timeout=120,
+            )
+            if proc.stdout:
+                audio_np = np.frombuffer(proc.stdout, dtype=np.float32).copy()
+                if audio_np.size > 0:
+                    return audio_np
+        except Exception as exc:
+            logger.warning(f"⚠️ [Whisper] Falha ao decodificar via ffmpeg ({exc}); tentando caminho direto.")
+        return audio_path_or_file
+
     def _sync_transcribe_locked(
         self,
         audio_path_or_file: str | BinaryIO,
         language: Optional[str] = "pt",
         beam_size: Optional[int] = None,
         initial_prompt: Optional[str] = None,
-    ) -> Tuple[str, str, float, float, List[TranscriptionSegment], ProsodyMetrics]:
+    ) -> Tuple[str, str, float, float, List[TranscriptionSegment], Optional[Any]]:
         model = self._load_model()
-        effective_beam = beam_size if (beam_size is not None and beam_size != 5) else getattr(settings, "WHISPER_BEAM_SIZE", 2)
+        effective_beam = beam_size if (beam_size is not None and beam_size != 5) else getattr(settings, "WHISPER_BEAM_SIZE", 1)
         
         # Calibração otimizada de Silero VAD para ambientes rurais/ruidosos
         vad_parameters = dict(
@@ -171,8 +197,10 @@ class WhisperService:
         if initial_prompt:
             logger.info(f"🎙️ [Whisper Priming] Initial prompt ativo: '{initial_prompt[:70]}...'")
 
+        audio_input = self._decode_audio_ffmpeg(audio_path_or_file)
+
         segments_generator, info = model.transcribe(
-            audio_path_or_file,
+            audio_input,
             language=language,
             beam_size=effective_beam,
             initial_prompt=initial_prompt,
@@ -201,13 +229,7 @@ class WhisperService:
         lang_prob = round(info.language_probability, 4)
         duration = round(info.duration, 2)
 
-        prosody = prosody_analyzer.analyze_speech_prosody(
-            duration=duration,
-            segments=segments_list,
-            text=full_text,
-        )
-
-        return full_text, detected_lang, lang_prob, duration, segments_list, prosody
+        return full_text, detected_lang, lang_prob, duration, segments_list, None
 
     _semaphore: Optional[asyncio.Semaphore] = None
 
@@ -225,7 +247,7 @@ class WhisperService:
         speaker: Optional[str] = None,
         custom_prompt: Optional[str] = None,
         db: Optional[Session] = None,
-    ) -> Tuple[str, str, float, float, List[TranscriptionSegment], ProsodyMetrics]:
+    ) -> Tuple[str, str, float, float, List[TranscriptionSegment], Optional[Any]]:
         """Executa a transcrição em thread pool controlando a concorrência máxima com semáforo e prompt dinâmico."""
         # Monta prompt inicial dinâmico para condicionamento de vocabulário
         initial_prompt = build_dynamic_initial_prompt(

@@ -22,16 +22,12 @@ from sqlalchemy.orm import Session
 
 from src.config import settings
 from src.transcriber.service import whisper_service
-from src.ai_gateway.providers import get_ai_provider
-from src.ai_gateway.prompts import REVISE_USER_TEMPLATE, REVISE_SYSTEM_PROMPT
-from src.ai_gateway.bypass import is_owner_interaction
-from src.memory.repository import memory_repository
-from src.memory.models import MessageCreate, TaskRecord
-from src.ai_gateway.agent import hermes_agent_service
-from src.ai_gateway.pdf_extractor import pdf_extractor, MAX_PDF_SIZE_BYTES
+from src.memory.models import MessageRecord
 from src.memory.database import SessionLocal
 from src.contacts.service import contact_service
 from src.notifications import ntfy_service
+
+MAX_ATTACHMENT_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +46,7 @@ def sanitize_phone_number(jid_or_number: str) -> str:
     return re.sub(r"\D", "", clean)
 
 
-def format_terpsicore_task_verbose(task: TaskRecord) -> str:
+def format_terpsicore_task_verbose(task: Any) -> str:
     """Gera representação detalhada e verbosa de uma tarefa com todos os atributos estratégicos de Terpsícore."""
     prio = (task.priority or "MEDIUM").upper()
     prio_map = {
@@ -527,7 +523,7 @@ class WhatsAppService:
             )
         )
 
-        # Detecta se é PDF
+        # Detecta se é documento (PDF, DOCX, XLSX, CSV, XML, etc., excluindo áudio/imagem)
         has_pdf = (
             not has_audio
             and (
@@ -535,6 +531,11 @@ class WhatsAppService:
                 or doc_filename.lower().endswith(".pdf")
                 or ("document" in msg_type and (doc_filename.lower().endswith(".pdf") or "pdf" in doc_mimetype))
             )
+        )
+        has_document = (
+            not has_audio
+            and not doc_mimetype.startswith("image/")
+            and (has_pdf or bool(doc_obj) or "document" in msg_type)
         )
 
         # Detecta se é imagem / foto (imageMessage ou documento com mimetype image/)
@@ -573,9 +574,8 @@ class WhatsAppService:
             if msg_ts > 0:
                 msg_dt = datetime.fromtimestamp(msg_ts, tz=timezone.utc)
 
-            # Para comandos interativos ('?'), PDFs e imagens encaminhadas, tolerância de até 24h
-            is_cmd_hint = str(text_content or "").strip().startswith(("?", "/hermes", "hermes,"))
-            time_limit = 86400.0 if (is_cmd_hint or has_pdf or has_image) else 120.0
+            # Para áudios e documentos encaminhados, tolerância de até 24h
+            time_limit = 86400.0 if (has_audio or has_document) else 120.0
             is_historic = bool(msg_ts > 0 and (time.time() - msg_ts > time_limit))
         except Exception:
             is_historic = False
@@ -603,8 +603,10 @@ class WhatsAppService:
             "is_group": is_group,
             "has_audio": has_audio,
             "has_pdf": has_pdf,
+            "has_document": has_document,
             "has_image": has_image,
             "pdf_filename": doc_filename or "documento.pdf",
+            "doc_mimetype": doc_mimetype,
             "pdf_filesize": doc_filesize,
             "caption": img_caption or doc_caption,
             "is_ignorable": is_ignorable,
@@ -672,6 +674,15 @@ class WhatsAppService:
             should_close = True
 
         try:
+            # Auto-Save em Clio: registra ou atualiza último contato de toda conversa individual
+            auto_contact = None
+            if not is_self_memo and info.get("phone_number"):
+                auto_contact = contact_service.ensure_contact_exists(
+                    phone=info["phone_number"],
+                    push_name=info.get("push_name", ""),
+                    db=db,
+                )
+
             # Garante idempotência no banco de dados para evitar reprocessamento concorrente entre workers
             key_id = info.get("key_id")
             if key_id and not key_id.startswith("msg_") and db is not None:
@@ -732,57 +743,18 @@ class WhatsAppService:
                     logger.warning("Áudio sem fala identificável.")
                     return {"status": "processed", "type": "audio", "text": "", "reason": "empty_transcription"}
 
-                # 2. Orquestração e Julgamento JEV (Judge - Evaluator - Verifier)
-                from src.ai_gateway.jev import jev_service, JEVAction
-                jev_verdict = jev_service.judge(
-                    text=raw_text_audio,
-                    speaker=speaker_label,
-                    is_self_memo=is_self_memo,
-                    duration_s=float(duration or 0.0),
-                    meta_info=info,
-                )
-                logger.info(f"⚖️ [JEV Judge] Ação: {jev_verdict.action} | Intenção: {jev_verdict.intent} | Confiança: {jev_verdict.confidence:.2f}")
-
-                # 2.1 Revisão Contextual Inteligente (Zero-Token Routing & RPD Governance)
+                # 2. Correções léxicas com Polímnia (0 tokens) + Síntese estruturada para áudios compridos
                 from src.dictionary.service import dictionary_service
-                audio_bypass_chars = getattr(settings, "AUDIO_REVISE_BYPASS_CHARS", 160)
-                single_pass_enabled = getattr(settings, "AI_SINGLE_PASS_EXTRACTION", True)
+                revised_text = dictionary_service.apply_lexical_corrections(raw_text_audio.strip())
+                summary_text = None
+                min_summary_chars = getattr(settings, "CALIOPE_SUMMARY_MIN_CHARS", 250)
+                if len(revised_text) >= min_summary_chars:
+                    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", revised_text) if len(s.strip()) > 15]
+                    if len(sentences) >= 3:
+                        highlights = sentences[:3]
+                        summary_text = "📌 *Pontos principais:*\n" + "\n".join(f"• {h}" for h in highlights)
 
-                revised_text = raw_text_audio
-                if jev_verdict.action == JEVAction.DIRECT_RESOLVE:
-                    if jev_verdict.direct_task_title:
-                        revised_text = jev_verdict.direct_task_title
-                    else:
-                        revised_text = dictionary_service.apply_lexical_corrections(raw_text_audio.strip())
-                    logger.info(f"⚡ [JEV Zero-Token] Áudio resolvido localmente sem chamadas de API ({len(raw_text_audio)} chars).")
-                elif len(raw_text_audio.strip()) < audio_bypass_chars:
-                    # Economia de RPD & Tokens: Áudios diretos usam transcrição do Whisper calibrada com dicionário léxico local
-                    revised_text = dictionary_service.apply_lexical_corrections(raw_text_audio.strip())
-                    logger.info(f"⚡ [AI Revise Short-Circuit] Áudio ({len(raw_text_audio)} chars < {audio_bypass_chars}): Request de revisão dispensado (1 RPD poupado).")
-                elif single_pass_enabled:
-                    # Modo Single-Pass: Transfere a revisão para a chamada unificada de extração semântica, evitando 2 requests por áudio
-                    revised_text = dictionary_service.apply_lexical_corrections(raw_text_audio.strip())
-                    logger.info(f"⚡ [Single-Pass Fusion] Revisão isolada dispensada. Executará revisão + extração em request único à LLM (1 RPD poupado).")
-                else:
-                    try:
-                        provider = get_ai_provider(task="revise")
-                        prompt = REVISE_USER_TEMPLATE.format(
-                            raw_text=raw_text_audio.strip(),
-                            context_block=f"Contexto: Mensagem de voz de {speaker_label}.",
-                        )
-                        revised_text = await provider.generate_text(
-                            prompt=prompt,
-                            system_instruction=REVISE_SYSTEM_PROMPT,
-                            temperature=0.1,
-                        )
-                    except Exception as e:
-                        logger.warning(f"Fallback para texto bruto devido a erro no AI Gateway: {e}")
-
-                # 3. Salva na Memória e Grafo (executa extração de tarefas e entidades)
-                prosody_data = None
-                if prosody:
-                    prosody_data = prosody.model_dump() if hasattr(prosody, "model_dump") else (prosody.dict() if hasattr(prosody, "dict") else dict(prosody))
-
+                # 3. Persiste apenas em Calíope (SQL leve, sem spaCy/NetworkX/tarefas) e mantém no máx. 30 áudios
                 meta_dict = {
                     "source": "whatsapp",
                     "message_type": "audio",
@@ -790,352 +762,107 @@ class WhatsAppService:
                     "remoteJid": info["remote_jid"],
                     "pushName": info["push_name"],
                     "key_id": info["key_id"],
-                    "jev_verdict": jev_verdict.model_dump() if hasattr(jev_verdict, "model_dump") else dict(jev_verdict),
                 }
-                if prosody_data:
-                    meta_dict["prosody"] = prosody_data
-
-                msg_in = MessageCreate(
+                saved_msg = MessageRecord(
+                    id=str(uuid.uuid4()),
                     speaker=speaker_label,
                     raw_text=raw_text_audio,
                     revised_text=revised_text,
+                    summary=summary_text,
+                    intent="NOTE" if is_self_memo else "INFO",
+                    sentiment="NEUTRAL",
+                    sentiment_score=0.0,
                     audio_filename=f"{info['key_id']}.ogg",
                     audio_duration_s=float(duration or 0.0),
-                    prosody_metrics=prosody_data,
-                    created_at=info.get("created_at"),
                     meta_info=meta_dict,
+                    created_at=info.get("created_at") or datetime.now(timezone.utc),
                 )
-                saved_msg = await memory_repository.save_message(data=msg_in, db=db)
+                db.add(saved_msg)
+                db.commit()
+                db.refresh(saved_msg)
 
-                # 4. Notificações: ntfy (alta verbosidade) e WhatsApp (opcional)
-                if not is_historic:
-                    created_tasks = []
-                    if saved_msg:
-                        created_tasks = db.query(TaskRecord).filter(TaskRecord.message_id == saved_msg.id).all()
-
-                    # 4.1 Notificação rica em Markdown via ntfy (se ativado)
-                    if getattr(settings, "NTFY_ENABLED", True) and (getattr(settings, "NTFY_TOPIC", None) or getattr(settings, "NTFY_FAMILY_TOPIC", None)):
-                        sentiment_dict = None
-                        if saved_msg:
-                            sentiment_dict = {
-                                "polarity": getattr(saved_msg, "sentiment", "NEUTRAL"),
-                                "sentiment_score": getattr(saved_msg, "sentiment_score", 0.0),
-                            }
-                        contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
-                        contact_rec = None
-                        if contact_phone:
-                            contact_rec = contact_service.get_contact_by_phone(contact_phone, db=db)
-                        if not contact_rec and info.get("push_name"):
-                            contact_rec = contact_service.get_contact_by_name(info.get("push_name"), db=db)
-
-                        is_family, is_wife, relationship = contact_service.resolve_family_status(
-                            contact=contact_rec,
-                            speaker=info.get("push_name"),
-                            phone=contact_phone,
-                            db=db,
+                # Auto-Pruning de Calíope: mantém apenas as N últimas mensagens de áudio (default 30)
+                max_audios = int(getattr(settings, "CALIOPE_MAX_AUDIO_MESSAGES", 30) or 30)
+                try:
+                    keep_ids = [
+                        row[0]
+                        for row in (
+                            db.query(MessageRecord.id)
+                            .filter(MessageRecord.audio_filename.isnot(None))
+                            .order_by(MessageRecord.created_at.desc())
+                            .limit(max_audios)
+                            .all()
                         )
+                    ]
+                    if keep_ids:
+                        db.query(MessageRecord).filter(
+                            ~MessageRecord.id.in_(keep_ids)
+                        ).delete(synchronize_session=False)
+                        db.commit()
+                except Exception as prune_err:
+                    db.rollback()
+                    logger.warning(f"⚠️ [Calíope Prune] Aviso ao podar mensagens antigas: {prune_err}")
 
-                        try:
-                            if is_family and not is_self_memo:
-                                # Roteamento dedicado para o tópico da família configurado via variável de ambiente
-                                await ntfy_service.notify_family_message(
-                                    speaker=info.get("push_name") or speaker_label,
-                                    text=revised_text,
-                                    message_type="audio",
-                                    is_wife=is_wife,
-                                    relationship=relationship,
-                                    contact_phone=contact_phone,
-                                    duration_s=float(duration or 0.0),
-                                    prosody=prosody_data,
-                                    sentiment=sentiment_dict,
-                                    tasks=created_tasks,
-                                    raw_text=raw_text_audio,
-                                    model_name=getattr(whisper_service, "model_name", "Whisper"),
-                                )
-                            else:
-                                # Roteamento para o tópico geral ntfy
-                                await ntfy_service.notify_audio_processed(
-                                    speaker=speaker_label,
-                                    revised_text=revised_text,
-                                    raw_text=raw_text_audio,
-                                    is_self_memo=is_self_memo,
-                                    contact_phone=contact_phone,
-                                    contact_role=getattr(contact_rec, "role", None),
-                                    duration_s=float(duration or 0.0),
-                                    prosody=prosody_data,
-                                    sentiment=sentiment_dict,
-                                    intent=getattr(saved_msg, "intent", None),
-                                    tasks=created_tasks,
-                                    model_name=getattr(whisper_service, "model_name", "Whisper"),
-                                    message_id=saved_msg.id if saved_msg else None,
-                                )
-                        except Exception as ntfy_err:
-                            logger.warning(f"⚠️ Erro ao despachar notificação de áudio via ntfy: {ntfy_err}")
-
-                    # 4.2 Envia transcrição no WhatsApp apenas se NOTIFY_VIA_WHATSAPP=True
-                    if getattr(settings, "NOTIFY_VIA_WHATSAPP", False):
-                        if is_self_memo:
-                            reply_lines = [f"🎙️ *Nota Pessoal Gravada:*", f'"{revised_text.strip()}"']
-                        else:
-                            contact_name = info.get("push_name") or "Contato"
-                            contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
-                            phone_badge = f" ({contact_phone})" if contact_phone and contact_phone != contact_name else ""
-                            reply_lines = [f"🎙️ *Áudio Recebido de:* {contact_name}{phone_badge}", f'"{revised_text.strip()}"']
-
-                        if created_tasks:
-                            reply_lines.append("")
-                            has_signaled = any(
-                                getattr(t, "is_favorite", False)
-                                or getattr(t, "is_epic", False)
-                                or getattr(t, "is_idea", False)
-                                or getattr(t, "in_vault", False)
-                                or (str(t.priority or "").upper() in ["HIGH", "URGENT"])
-                                for t in created_tasks
+                # 4. Notificações imediatas via Telegram + ntfy
+                if not is_historic:
+                    contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
+                    contact_rec = auto_contact or (contact_service.get_contact_by_phone(contact_phone, db=db) if contact_phone else None)
+                    is_family, is_wife, relationship = contact_service.resolve_family_status(
+                        contact=contact_rec,
+                        speaker=info.get("push_name"),
+                        phone=contact_phone,
+                        db=db,
+                    )
+                    notif_body = f"{summary_text}\n\n{revised_text}" if summary_text else revised_text
+                    try:
+                        if is_family and not is_self_memo:
+                            await ntfy_service.notify_family_message(
+                                speaker=info.get("push_name") or speaker_label,
+                                text=notif_body,
+                                message_type="audio",
+                                is_wife=is_wife,
+                                relationship=relationship,
+                                contact_phone=contact_phone,
+                                duration_s=float(duration or 0.0),
+                                raw_text=raw_text_audio,
+                                model_name=getattr(whisper_service, "model_name", settings.WHISPER_MODEL),
                             )
-                            section_title = "📋 *Tarefas Sinalizadas (Terpsícore):*" if has_signaled else "📋 *Tarefas Capturadas (Terpsícore):*"
-                            reply_lines.append(section_title)
-                            for t in created_tasks:
-                                reply_lines.append(format_terpsicore_task_verbose(t))
-                        elif getattr(saved_msg, "intent", None) == "IDEA":
-                            reply_lines.append("")
-                            reply_lines.append("💡 *Classificação:* 🧠 Ideia / Insight Estratégico (salvo no Grafo)")
-                        elif getattr(saved_msg, "intent", None) == "DECISION":
-                            reply_lines.append("")
-                            reply_lines.append("⚖️ *Classificação:* Decisão Registrada (salvo no Grafo)")
-                        elif is_self_memo:
-                            reply_lines.append("")
-                            reply_lines.append("📝 *Classificação:* Nota Pessoal (Memória & Grafo)")
+                        else:
+                            await ntfy_service.notify_audio_processed(
+                                speaker=speaker_label,
+                                revised_text=notif_body,
+                                raw_text=raw_text_audio,
+                                is_self_memo=is_self_memo,
+                                contact_phone=contact_phone,
+                                contact_role=getattr(contact_rec, "role", None),
+                                duration_s=float(duration or 0.0),
+                                intent=saved_msg.intent,
+                                model_name=getattr(whisper_service, "model_name", settings.WHISPER_MODEL),
+                                message_id=saved_msg.id,
+                            )
+                    except Exception as ntfy_err:
+                        logger.warning(f"⚠️ Erro ao despachar notificação de áudio via Telegram/ntfy: {ntfy_err}")
 
-                        reply_text = "\n".join(reply_lines)
-                        await self.send_text_message(number=settings.USER_PHONE_NUMBER, text=reply_text)
-                    else:
-                        logger.info("📱 [WhatsApp] Notificação suprimida no WhatsApp conforme NOTIFY_VIA_WHATSAPP=false (despachada via ntfy).")
+                    if getattr(settings, "NOTIFY_VIA_WHATSAPP", False):
+                        header = "🎙️ *Nota Pessoal Gravada:*" if is_self_memo else f"🎙️ *Áudio Recebido de:* {info.get('push_name') or 'Contato'}"
+                        await self.send_text_message(number=settings.USER_PHONE_NUMBER, text=f"{header}\n\n{notif_body}")
                 else:
-                    logger.info(f"🎧 Áudio histórico arquivado silenciosamente na memória passiva (sem envio de mensagem).")
+                    logger.info("🎧 Áudio histórico arquivado silenciosamente em Calíope.")
 
                 return {
                     "status": "success",
                     "type": "audio",
                     "is_self_memo": is_self_memo,
-                    "message_id": saved_msg.id if saved_msg else None,
+                    "message_id": saved_msg.id,
                     "text": revised_text,
                     "speaker": speaker_label,
                 }
 
-            # ===================== FLUXO DE DOCUMENTO PDF =====================
-            if info.get("has_pdf"):
-                pdf_filename = info.get("pdf_filename") or "documento.pdf"
-                logger.info(
-                    f"📄 [PDF] Documento detectado: '{pdf_filename}' | Remetente: {info['push_name']} | "
-                    f"Self-Memo: {is_self_memo} | Histórico: {is_historic} | KeyID: {info['key_id']}"
-                )
-
-                logger.info(f"📄 [PDF] Obtendo base64 do documento '{pdf_filename}'...")
-                base64_str = info.get("direct_base64") or await self.get_media_base64(
-                    message_id=info["key_id"],
-                    remote_jid=info["remote_jid"],
-                    from_me=info["from_me"],
-                )
-                if not base64_str:
-                    logger.warning(f"❌ [PDF] Não foi possível obter base64 do PDF {pdf_filename} ({info['key_id']}).")
-                    return {"status": "error", "reason": "base64_download_failed"}
-
-                if "," in base64_str:
-                    base64_str = base64_str.split(",", 1)[1]
-
-                try:
-                    pdf_bytes = base64.b64decode(base64_str)
-                    logger.info(f"📄 [PDF] Base64 decodificado com sucesso: {len(pdf_bytes)} bytes ({len(pdf_bytes)/(1024*1024):.2f} MB).")
-                except Exception as e:
-                    logger.error(f"❌ [PDF] Erro ao decodificar base64 do PDF {pdf_filename}: {e}")
-                    return {"status": "error", "reason": "base64_decode_error"}
-
-                # Trava estrita de segurança para VPS: rejeita PDFs > 15 MB
-                if len(pdf_bytes) > MAX_PDF_SIZE_BYTES:
-                    size_mb = len(pdf_bytes) / (1024 * 1024)
-                    logger.warning(f"🚨 [PDF] Arquivo {pdf_filename} rejeitado: {size_mb:.2f} MB excede limite de 15 MB.")
-                    if not is_historic and (is_self_memo or self._is_owner_number(info.get("phone_number", ""))):
-                        if getattr(settings, "NOTIFY_VIA_WHATSAPP", False):
-                            await self.send_text_message(
-                                number=settings.USER_PHONE_NUMBER,
-                                text=f"⚠️ *Documento Não Processado*\nO arquivo *{pdf_filename}* possui {size_mb:.1f} MB e excede a trava de segurança de 15 MB para evitar estouro de memória no container.",
-                            )
-                        if getattr(settings, "NTFY_ENABLED", True) and getattr(settings, "NTFY_TOPIC", None):
-                            await ntfy_service.notify_system_event(
-                                title=f"⚠️ Documento Rejeitado: {pdf_filename}",
-                                details=f"O arquivo `{pdf_filename}` possui **{size_mb:.1f} MB** e excede a trava de 15 MB de memória.",
-                                level="WARNING",
-                                tags=["page_facing_up", "warning"],
-                            )
-                    return {"status": "error", "reason": "pdf_too_large"}
-
-                # Extração e conversão para Markdown GFM via PDFExtractor (Cascata Tier 1 -> Tier 2 -> Tier 3)
-                logger.info(f"⚡ [PDF] Acionando PDFExtractor com cascata Tier 1 (Gemini 3.5) -> Tier 2 (Gemini 2.5) -> Tier 3 (PyMuPDF)...")
-                try:
-                    extraction = await pdf_extractor.extract(
-                        pdf_input=pdf_bytes,
-                        filename=pdf_filename,
-                    )
-                except Exception as e:
-                    logger.error(f"❌ [PDF] Erro na extração de PDF {pdf_filename}: {e}", exc_info=True)
-                    return {"status": "error", "reason": "pdf_extraction_failed", "error": str(e)}
-
-                extracted_markdown = extraction.markdown
-                if not extracted_markdown or not extracted_markdown.strip():
-                    logger.warning(f"⚠️ [PDF] Documento {pdf_filename} não gerou conteúdo textual.")
-                    return {"status": "processed", "type": "pdf", "text": "", "reason": "empty_pdf_content"}
-
-                logger.info(
-                    f"✅ [PDF] Extração bem-sucedida! Motor: '{extraction.tier_used}' ({extraction.model_name}) | "
-                    f"Páginas: {extraction.page_count} | Markdown gerado: {len(extracted_markdown)} caracteres"
-                )
-
-                # Se houver legenda (caption) no PDF, anexa contextualmente
-                pdf_caption = info.get("caption", "").strip()
-                full_content = f"### [Documento: {pdf_filename}]\n"
-                if pdf_caption:
-                    full_content += f"**Legenda:** {pdf_caption}\n\n"
-                full_content += extracted_markdown
-
-                # Salva na Memória e Grafo (executa extração semântica de tarefas, entidades e intenções)
-                logger.info(f"💾 [PDF] Salvando conteúdo textual no Grafo e Memória Cognitiva...")
-                msg_in = MessageCreate(
-                    speaker=speaker_label,
-                    raw_text=full_content,
-                    revised_text=full_content,
-                    meta_info={
-                        "source": "whatsapp",
-                        "message_type": "document_pdf",
-                        "filename": pdf_filename,
-                        "extraction_tier": extraction.tier_used,
-                        "extraction_model": extraction.model_name,
-                        "page_count": extraction.page_count,
-                        "size_bytes": extraction.size_bytes,
-                        "caption": pdf_caption,
-                        "is_self_memo": is_self_memo,
-                        "remoteJid": info["remote_jid"],
-                        "pushName": info["push_name"],
-                        "key_id": info["key_id"],
-                    },
-                )
-                saved_msg = await memory_repository.save_message(data=msg_in, db=db)
-
-                # Feedback no WhatsApp EXCLUSIVAMENTE para o proprietário se for mensagem recente
-                if not is_historic:
-                    tier_badge = "⚡ Gemini 3.5 Flash Lite" if "tier1" in extraction.tier_used else (
-                        f"🔄 Gemini Fallback ({extraction.model_name})" if "tier2" in extraction.tier_used else "📦 PyMuPDF (Local)"
-                    )
-                    created_tasks = []
-                    if saved_msg:
-                        created_tasks = db.query(TaskRecord).filter(TaskRecord.message_id == saved_msg.id).all()
-
-                    contact_name = info.get("push_name") or "Contato"
-                    contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
-                    phone_badge = f" ({contact_phone})" if contact_phone and contact_phone != contact_name else ""
-
-                    header = "📄 *Documento Pessoal Processado:*" if is_self_memo else f"📄 *Documento Recebido de:* {contact_name}{phone_badge}"
-                    reply_lines = [
-                        header,
-                        f"📁 *Arquivo:* `{pdf_filename}` ({extraction.page_count} pág{'s' if extraction.page_count > 1 else ''})",
-                        f"⚙️ *Motor:* {tier_badge}",
-                    ]
-                    if pdf_caption:
-                        reply_lines.append(f"💬 *Legenda:* \"{pdf_caption}\"")
-
-                    # Síntese Executiva / Do que se trata (Sempre exibido com threshold de 250 a 400 caracteres)
-                    doc_summary = (saved_msg.summary if saved_msg and saved_msg.summary else "").strip()
-                    if not doc_summary:
-                        # Fallback extrativo com primeiras sentenças textuais ricas
-                        meaningful_lines = [
-                            line.strip().lstrip("-*# ").strip()
-                            for line in extracted_markdown.splitlines()
-                            if line.strip() and not line.strip().startswith("|") and len(line.strip()) > 25
-                        ]
-                        doc_summary = " ".join(meaningful_lines[:3])
-
-                    if doc_summary:
-                        # Calibração do threshold ideal para celular (máximo ~380 caracteres com reticências limpas)
-                        if len(doc_summary) > 400:
-                            doc_summary = doc_summary[:397].rsplit(" ", 1)[0] + "..."
-                        reply_lines.append("")
-                        reply_lines.append("📝 *Do que se trata:*")
-                        reply_lines.append(doc_summary)
-
-                    if created_tasks:
-                        reply_lines.append("")
-                        reply_lines.append("📋 *Tarefas Identificadas no Documento:*")
-                        for t in created_tasks:
-                            due_str = f" (📅 {t.due_date})" if t.due_date else ""
-                            prio_badge = f"[{t.priority}]" if t.priority else ""
-                            reply_lines.append(f"• 📌 *{prio_badge}* {t.title}{due_str}")
-
-                    # 4. Notificações: ntfy (alta verbosidade) e WhatsApp (opcional)
-                    if getattr(settings, "NTFY_ENABLED", True) and (getattr(settings, "NTFY_TOPIC", None) or getattr(settings, "NTFY_FAMILY_TOPIC", None)):
-                        contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
-                        contact_rec = None
-                        if contact_phone:
-                            contact_rec = contact_service.get_contact_by_phone(contact_phone, db=db)
-                        if not contact_rec and info.get("push_name"):
-                            contact_rec = contact_service.get_contact_by_name(info.get("push_name"), db=db)
-
-                        is_family, is_wife, relationship = contact_service.resolve_family_status(
-                            contact=contact_rec,
-                            speaker=info.get("push_name"),
-                            phone=contact_phone,
-                            db=db,
-                        )
-
-                        try:
-                            if is_family and not is_self_memo:
-                                await ntfy_service.notify_family_message(
-                                    speaker=info.get("push_name") or speaker_label,
-                                    text=doc_summary or getattr(saved_msg, "summary", "") or pdf_filename,
-                                    message_type="pdf",
-                                    is_wife=is_wife,
-                                    relationship=relationship,
-                                    contact_phone=contact_phone,
-                                    tasks=created_tasks,
-                                    filename=pdf_filename,
-                                    summary=doc_summary or getattr(saved_msg, "summary", None),
-                                )
-                            else:
-                                await ntfy_service.notify_pdf_processed(
-                                    filename=pdf_filename,
-                                    speaker=speaker_label,
-                                    page_count=getattr(extraction, "page_count", 1),
-                                    size_bytes=len(pdf_bytes),
-                                    tier_used=extraction.tier_used,
-                                    model_name=extraction.model_name,
-                                    summary=doc_summary or getattr(saved_msg, "summary", None),
-                                    tasks=created_tasks,
-                                    is_self_memo=is_self_memo,
-                                )
-                        except Exception as ntfy_err:
-                            logger.warning(f"⚠️ Erro ao despachar notificação de PDF via ntfy: {ntfy_err}")
-
-                    if getattr(settings, "NOTIFY_VIA_WHATSAPP", False):
-                        reply_text = "\n".join(reply_lines)
-                        logger.info(f"📤 [PDF] Enviando confirmação formatada via WhatsApp para o proprietário...")
-                        await self.send_text_message(number=settings.USER_PHONE_NUMBER, text=reply_text)
-                    else:
-                        logger.info("📱 [WhatsApp] Notificação de PDF suprimida no WhatsApp conforme NOTIFY_VIA_WHATSAPP=false (despachada via ntfy).")
-                else:
-                    logger.info(f"📄 [PDF] Documento histórico '{pdf_filename}' arquivado silenciosamente na memória passiva (is_historic=True).")
-
-                return {
-                    "status": "success",
-                    "type": "pdf",
-                    "filename": pdf_filename,
-                    "is_self_memo": is_self_memo,
-                    "message_id": saved_msg.id if saved_msg else None,
-                    "tier_used": extraction.tier_used,
-                    "model_name": extraction.model_name,
-                    "speaker": speaker_label,
-                }
-
-            # ===================== FLUXO DE IMAGEM / FOTO =====================
-            if info.get("has_image"):
-                logger.info(f"📷 [Imagem] Foto detectada de {speaker_label} | Self-Memo: {is_self_memo} | Histórico: {is_historic} | KeyID: {info['key_id']}")
+            # ===================== FLUXO DE DOCUMENTOS / ANEXOS POR PERSONA =====================
+            if info.get("has_document") or info.get("has_pdf"):
+                doc_filename = info.get("pdf_filename") or "documento.bin"
+                doc_mime = info.get("doc_mimetype") or ("application/pdf" if info.get("has_pdf") else "application/octet-stream")
+                logger.info(f"📎 [Clio Anexos] Documento '{doc_filename}' recebido de {speaker_label}")
 
                 base64_str = info.get("direct_base64") or await self.get_media_base64(
                     message_id=info["key_id"],
@@ -1143,246 +870,94 @@ class WhatsAppService:
                     from_me=info["from_me"],
                 )
                 if not base64_str:
-                    logger.warning(f"❌ [Imagem] Não foi possível obter base64 da foto ({info['key_id']}).")
                     return {"status": "error", "reason": "base64_download_failed"}
-
                 if "," in base64_str:
                     base64_str = base64_str.split(",", 1)[1]
 
                 try:
-                    img_bytes = base64.b64decode(base64_str)
-                    logger.info(f"📷 [Imagem] Foto decodificada com sucesso: {len(img_bytes)} bytes.")
+                    doc_bytes = base64.b64decode(base64_str)
                 except Exception as e:
-                    logger.error(f"❌ [Imagem] Erro ao decodificar base64 da foto: {e}")
+                    logger.error(f"❌ [Anexos] Erro ao decodificar base64: {e}")
                     return {"status": "error", "reason": "base64_decode_error"}
 
-                # Trava de segurança: rejeita imagens anômalas > 15 MB
-                if len(img_bytes) > MAX_PDF_SIZE_BYTES:
-                    logger.warning(f"🚨 [Imagem] Foto rejeitada: {len(img_bytes)/(1024*1024):.2f} MB excede limite.")
-                    return {"status": "error", "reason": "image_too_large"}
+                if len(doc_bytes) > MAX_ATTACHMENT_SIZE_BYTES:
+                    return {"status": "error", "reason": "attachment_too_large"}
 
-                # Análise Visual Local 100% Zero-Token (YOLO11n ONNX + Detector de Documentos)
-                from src.ai_gateway.vision_local import vision_local_engine
-                caption = info.get("caption") or info.get("text", "")
-                vision_res = vision_local_engine.classify_image(image_bytes=img_bytes, caption=caption)
-
-                # Monta representação textual para a Memória MUSA e Grafo
-                formatted_text = f"📷 [Foto de {speaker_label}] {vision_res.summary}"
-                detected_labels = [o.label for o in vision_res.detected_objects]
-                if vision_res.is_document and "Nota Fiscal / Documento" not in detected_labels:
-                    detected_labels.append("Nota Fiscal / Documento")
-
-                msg_in = MessageCreate(
-                    speaker=speaker_label,
-                    raw_text=formatted_text,
-                    revised_text=formatted_text,
-                    meta_info={
-                        "source": "whatsapp",
-                        "message_type": "image",
-                        "is_self_memo": is_self_memo,
-                        "is_document": vision_res.is_document,
-                        "detected_objects": detected_labels,
-                        "vision_model": vision_res.model_name,
-                        "inference_time_ms": vision_res.inference_time_ms,
-                        "caption": caption,
-                        "remoteJid": info["remote_jid"],
-                        "pushName": info["push_name"],
-                        "key_id": info["key_id"],
-                        "bypass_ai": True,  # Zero-Token: dispensa chamada ao Gemini Extractor
-                    },
-                )
-                saved_msg = await memory_repository.save_message(data=msg_in, db=db)
-
-                # Conecta objetos detectados no Grafo de Conhecimento
-                if saved_msg:
-                    from src.memory.graph import knowledge_graph
-                    for obj_label in detected_labels:
-                        cat = "DOCUMENT" if "documento" in obj_label.lower() or "nota" in obj_label.lower() else (
-                            "EQUIPMENT" if any(w in obj_label.lower() for w in ["caminhão", "veículo", "carro", "computador", "monitor", "silo"]) else "OTHER"
-                        )
-                        knowledge_graph.add_node(name=obj_label, category=cat)
-                        knowledge_graph.add_edge(source=speaker_label, target=obj_label, relation="TRANSMITTED_PHOTO")
-
-                # Notificação Push via ntfy se recente
-                if not is_historic and getattr(settings, "NTFY_ENABLED", True):
-                    contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
+                # Prévia leve (0 tokens) para PDFs usando pymupdf apenas nas primeiras 2 páginas
+                preview_text = None
+                page_count = 1
+                if info.get("has_pdf") or doc_filename.lower().endswith(".pdf"):
                     try:
-                        await ntfy_service.notify_image_processed(
+                        import pymupdf
+                        with pymupdf.open(stream=doc_bytes, filetype="pdf") as pdf_doc:
+                            page_count = len(pdf_doc)
+                            snippets = [pdf_doc[i].get_text("text").strip() for i in range(min(2, page_count))]
+                            joined = " ".join(s for s in snippets if s)
+                            preview_text = " ".join(joined.split())[:400] if joined else None
+                    except Exception:
+                        pass
+
+                contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
+                target_contact = auto_contact or contact_service.ensure_contact_exists(
+                    phone=contact_phone or settings.USER_PHONE_NUMBER,
+                    push_name=info.get("push_name") or settings.USER_NAME,
+                    db=db,
+                )
+                saved_att = None
+                if target_contact:
+                    saved_att = contact_service.save_attachment(
+                        contact_id=target_contact.id,
+                        phone_number=contact_phone,
+                        filename=doc_filename,
+                        file_bytes=doc_bytes,
+                        mime_type=doc_mime,
+                        extracted_preview=preview_text,
+                        db=db,
+                    )
+
+                if not is_historic and getattr(settings, "NTFY_ENABLED", True):
+                    try:
+                        await ntfy_service.notify_pdf_processed(
+                            filename=doc_filename,
                             speaker=speaker_label,
-                            summary=vision_res.summary,
-                            is_document=vision_res.is_document,
-                            detected_objects=vision_res.detected_objects,
-                            caption=caption,
-                            contact_phone=contact_phone,
+                            page_count=page_count,
+                            size_bytes=len(doc_bytes),
+                            tier_used="local_archive",
+                            model_name="Clio Vault (0 tokens)",
+                            summary=preview_text or f"Documento arquivado em Clio ({doc_filename})",
                             is_self_memo=is_self_memo,
                         )
                     except Exception as ntfy_err:
-                        logger.warning(f"⚠️ Erro ao despachar notificação de imagem via ntfy: {ntfy_err}")
+                        logger.warning(f"⚠️ Erro ao notificar anexo via Telegram/ntfy: {ntfy_err}")
 
                 return {
                     "status": "success",
-                    "type": "image",
-                    "summary": vision_res.summary,
-                    "is_document": vision_res.is_document,
-                    "detected_objects": detected_labels,
-                    "inference_time_ms": vision_res.inference_time_ms,
-                    "speaker": speaker_label,
+                    "type": "document",
+                    "filename": doc_filename,
+                    "attachment_id": saved_att.id if saved_att else None,
+                    "contact_id": target_contact.id if target_contact else None,
                 }
 
-            # ===================== FLUXO DE TEXTO =====================
+            # ===================== FLUXO DE IMAGEM / FOTO (DESCARTADO) =====================
+            if info.get("has_image"):
+                logger.debug(f"🧹 [Imagem] Foto ignorada conforme escopo enxuto (YOLO desativado).")
+                return {"status": "ignored", "reason": "images_disabled_for_low_footprint"}
+
+            # ===================== FLUXO DE TEXTO (APENAS AUTO-SAVE / NOTIFICAÇÃO FAMILIAR) =====================
             if not raw_text:
                 return {"status": "ignored", "reason": "empty_text"}
 
-            # 1. Detecção de Pergunta para o Hermes Agent ('?', '/hermes', 'hermes,') - Apenas em Self-Memo ou mensagem do proprietário
-            hermes_match = re.match(r"^(\?|/hermes|hermes,)\s*(.*)", raw_text, flags=re.IGNORECASE)
-            is_owner = bool(
-                info.get("from_me")
-                or is_self_memo
-                or is_owner_interaction(speaker=speaker_label, meta_info=info.get("raw_data"))
-            )
-            stripped_text = raw_text.strip().lower()
-
-            # Atalhos diretos sem prefixo '?' para comando de status dos modelos
-            is_models_cmd = (
-                stripped_text in ["/modelos", "/status-ia", "/ia-status", "modelos", "modelos?"]
-                or (
-                    hermes_match is not None
-                    and any(w in hermes_match.group(2).strip().lower() for w in ["modelo", "modelos", "status ia", "ia status", "provedor", "diagnostico ia"])
-                )
-            )
-
-            if is_models_cmd and (is_self_memo or is_owner) and not is_historic:
-                logger.info(f"🤖 Comando de diagnóstico de modelos viáveis recebido do proprietário: '{raw_text}'")
-                from src.ai_gateway.model_registry import model_registry
-                check_result = await model_registry.check_viable_models(probe_each=True)
-                reply_text = format_viable_models_report(check_result)
-                await self.send_text_message(number=settings.USER_PHONE_NUMBER, text=reply_text)
-                return {
-                    "status": "success",
-                    "type": "hermes_models_check",
-                    "result": check_result,
-                }
-
-            if hermes_match and (is_self_memo or is_owner) and not is_historic:
-                query_str = hermes_match.group(2).strip()
-                if not query_str:
-                    query_str = "Quais são as tarefas pendentes mais recentes?"
-
-                logger.info(f"🧠 Consulta interativa ao Hermes Agent recebida do proprietário ({speaker_label}): '{query_str}'")
-
-                # Feedback visual imediato anti-vácuo: 'digitando...'
-                await self.send_presence(number=settings.USER_PHONE_NUMBER, presence="composing")
-
-                try:
-                    answer_resp = await memory_repository.query_hermes_rag(
-                        query=query_str,
-                        top_k=5,
-                        min_similarity=0.35,
-                        db=db,
-                    )
-                    answer_text = answer_resp.answer
-
-                    # Se a consulta for sobre tarefas, anexa bloco enriquecido com tarefas sinalizadas do Terpsícore
-                    if any(w in query_str.lower() for w in ["tarefa", "tarefas", "pendencia", "pendência", "pendencias", "pendências", "fazer"]):
-                        signaled_tasks = (
-                            db.query(TaskRecord)
-                            .filter(
-                                TaskRecord.status == "PENDING",
-                                (
-                                    (TaskRecord.is_favorite == True)
-                                    | (TaskRecord.is_epic == True)
-                                    | (TaskRecord.is_idea == True)
-                                    | (TaskRecord.priority.in_(["HIGH", "URGENT"]))
-                                )
-                            )
-                            .order_by(TaskRecord.created_at.desc())
-                            .limit(5)
-                            .all()
-                        )
-                        if signaled_tasks:
-                            task_lines = ["\n\n📋 *Tarefas Sinalizadas no Radar (Terpsícore):*"]
-                            for st in signaled_tasks:
-                                task_lines.append(format_terpsicore_task_verbose(st))
-                            answer_text += "\n".join(task_lines)
-
-                    # Envia resposta interativa EXCLUSIVAMENTE para o proprietário
-                    await self.send_text_message(number=settings.USER_PHONE_NUMBER, text=answer_text)
-
-                    return {
-                        "status": "success",
-                        "type": "hermes_query",
-                        "query": query_str,
-                        "answer": answer_text,
-                    }
-                except Exception as query_exc:
-                    logger.error(f"❌ Erro ao processar consulta interativa do Hermes: {query_exc}", exc_info=True)
-                    error_feedback = (
-                        f"⚠️ *Hermes em Auto-Cura*\n\n"
-                        f"Recebi sua pergunta: *\"{query_str[:80]}\"*,\n"
-                        f"mas ocorreu uma oscilação temporária ao consultar a memória ({str(query_exc)[:60]}).\n\n"
-                        f"O canal já está sendo reestabelecido pelo watchdog autônomo."
-                    )
-                    await self.send_text_message(number=settings.USER_PHONE_NUMBER, text=error_feedback)
-                    return {
-                        "status": "error",
-                        "type": "hermes_query_error",
-                        "error": str(query_exc),
-                    }
-
-            # 2. Detecção de Saudação / Phatic Bypass
-            clean_t = re.sub(r"[^\w\s]", "", raw_text.lower()).strip()
-            bypass_ai = (
-                len(raw_text) <= 15
-                or clean_t in TRIVIAL_GREETINGS
-                or len(clean_t.split()) <= 2
-            )
-
-            # 3. Salva Mensagem de Texto na Memória e Grafo (SILENCIOSO: NUNCA envia mensagens de WhatsApp para texto comum)
-            msg_in = MessageCreate(
-                speaker=speaker_label,
-                raw_text=raw_text,
-                revised_text=raw_text,
-                created_at=info.get("created_at"),
-                meta_info={
-                    "source": "whatsapp",
-                    "message_type": "text",
-                    "is_self_memo": is_self_memo,
-                    "bypass_ai": bypass_ai,
-                    "remoteJid": info["remote_jid"],
-                    "pushName": info["push_name"],
-                    "key_id": info["key_id"],
-                },
-            )
-            saved_msg = await memory_repository.save_message(data=msg_in, db=db)
-
-            # 4. Notificação Familiar Imediata via ntfy (se o remetente for da Família/Esposa)
             if not is_self_memo and not is_historic and getattr(settings, "NTFY_ENABLED", True):
                 contact_phone = sanitize_phone_number(info.get("remote_jid", ""))
-                contact_rec = None
-                if contact_phone:
-                    contact_rec = contact_service.get_contact_by_phone(contact_phone, db=db)
-                if not contact_rec and info.get("push_name"):
-                    contact_rec = contact_service.get_contact_by_name(info.get("push_name"), db=db)
-
+                contact_rec = auto_contact or (contact_service.get_contact_by_phone(contact_phone, db=db) if contact_phone else None)
                 is_family, is_wife, relationship = contact_service.resolve_family_status(
                     contact=contact_rec,
                     speaker=info.get("push_name"),
                     phone=contact_phone,
                     db=db,
                 )
-
                 if is_family:
                     try:
-                        sentiment_dict = None
-                        if saved_msg:
-                            sentiment_dict = {
-                                "polarity": getattr(saved_msg, "sentiment", "NEUTRAL"),
-                                "sentiment_score": getattr(saved_msg, "sentiment_score", 0.0),
-                            }
-                        tasks = []
-                        if saved_msg:
-                            tasks = db.query(TaskRecord).filter(TaskRecord.message_id == saved_msg.id).all()
-
                         await ntfy_service.notify_family_message(
                             speaker=info.get("push_name") or speaker_label,
                             text=raw_text,
@@ -1390,18 +965,14 @@ class WhatsAppService:
                             is_wife=is_wife,
                             relationship=relationship,
                             contact_phone=contact_phone,
-                            sentiment=sentiment_dict,
-                            tasks=tasks,
                         )
                     except Exception as ntfy_err:
-                        logger.warning(f"⚠️ Erro ao despachar notificação familiar de texto via ntfy: {ntfy_err}")
+                        logger.warning(f"⚠️ Erro ao notificar texto familiar: {ntfy_err}")
 
             return {
                 "status": "success",
-                "type": "text",
-                "is_self_memo": is_self_memo,
-                "message_id": saved_msg.id if saved_msg else None,
-                "bypass_ai": bypass_ai,
+                "type": "text_ack",
+                "contact_id": auto_contact.id if auto_contact else None,
             }
 
         finally:

@@ -59,18 +59,18 @@ class EvolutionHistoryPruner:
         except Exception as exc:
             logger.warning(f"⚠️ [Evolution Pruner] Aviso ao criar índice em evolution_api.Message: {exc}")
 
-    def prune_history(self, days_to_keep: int = 2) -> Dict[str, Any]:
-        """Executa a poda de mensagens anteriores a D-2 no banco evolution_db.
-        
-        Remove mensagens em evolution_api."Message" onde messageTimestamp < cutoff_epoch.
-        As tabelas 'Media' e 'MessageUpdate' são limpas em cascata (ON DELETE CASCADE).
-        Executa VACUUM ANALYZE para recompactar páginas e atualizar o planejador.
+    def prune_history(self, days_to_keep: int = 30, image_hours: int = 24) -> Dict[str, Any]:
+        """Executa a poda diária na Evolution API:
+        1. Remove imagens, figurinhas e vídeos com mais de `image_hours` (24h) para evitar acúmulo de mídia pesada;
+        2. Remove todas as mensagens anteriores a `days_to_keep` (30 dias);
+        3. Executa VACUUM ANALYZE para recompactar páginas.
         """
         cutoff_dt, cutoff_epoch = self.calculate_cutoff(days_to_keep=days_to_keep)
         cutoff_str = cutoff_dt.strftime("%d/%m/%Y %H:%M:%S (%Z)")
+        img_cutoff_epoch = int((get_now_brt() - timedelta(hours=image_hours)).timestamp())
         db_url = self.get_evolution_db_url()
 
-        logger.info(f"🧹 [Evolution Pruner] Iniciando poda de mensagens anteriores a {cutoff_str} (Epoch: {cutoff_epoch})...")
+        logger.info(f"🧹 [Evolution Pruner] Poda diária: imagens > {image_hours}h e histórico > {days_to_keep}d ({cutoff_str})...")
 
         engine = create_engine(db_url, isolation_level="AUTOCOMMIT")
 
@@ -78,48 +78,42 @@ class EvolutionHistoryPruner:
             self.ensure_index(engine)
 
             with engine.connect() as conn:
-                total_before = conn.execute(
-                    text('SELECT count(*) FROM evolution_api."Message"')
-                ).scalar() or 0
+                # 1. Poda de imagens/stickers/vídeos > 24h
+                img_del = conn.execute(
+                    text(
+                        'DELETE FROM evolution_api."Message" '
+                        'WHERE "messageType" IN (\'imageMessage\', \'stickerMessage\', \'videoMessage\') '
+                        'AND "messageTimestamp" < :img_cutoff'
+                    ),
+                    {"img_cutoff": img_cutoff_epoch},
+                )
+                images_deleted = img_del.rowcount or 0
 
-                to_delete = conn.execute(
-                    text('SELECT count(*) FROM evolution_api."Message" WHERE "messageTimestamp" < :cutoff'),
-                    {"cutoff": cutoff_epoch}
-                ).scalar() or 0
-
-                if to_delete == 0:
-                    logger.info(f"✨ [Evolution Pruner] Nenhuma mensagem anterior a {cutoff_str} encontrada para poda.")
-                    return {
-                        "status": "NO_OP",
-                        "deleted_count": 0,
-                        "remaining_count": total_before,
-                        "cutoff_date": cutoff_str,
-                        "cutoff_epoch": cutoff_epoch,
-                    }
-
+                # 2. Poda geral de mensagens > 30 dias
                 del_result = conn.execute(
                     text('DELETE FROM evolution_api."Message" WHERE "messageTimestamp" < :cutoff'),
                     {"cutoff": cutoff_epoch}
                 )
-                deleted_count = del_result.rowcount
+                deleted_count = (del_result.rowcount or 0) + images_deleted
 
                 total_after = conn.execute(
                     text('SELECT count(*) FROM evolution_api."Message"')
                 ).scalar() or 0
 
-                try:
-                    conn.execute(text('VACUUM ANALYZE evolution_api."Message";'))
-                    logger.info("🧹 [Evolution Pruner] VACUUM ANALYZE executado com sucesso em evolution_api.Message.")
-                except Exception as vac_err:
-                    logger.debug(f"Aviso no VACUUM da Evolution: {vac_err}")
+                if deleted_count > 0:
+                    try:
+                        conn.execute(text('VACUUM ANALYZE evolution_api."Message";'))
+                    except Exception as vac_err:
+                        logger.debug(f"Aviso no VACUUM da Evolution: {vac_err}")
 
                 logger.info(
-                    f"✅ [Evolution Pruner] Poda concluída com sucesso: {deleted_count} mensagens removidas. "
-                    f"Restantes na janela D-2..D0: {total_after} mensagens."
+                    f"✅ [Evolution Pruner] Poda concluída: {images_deleted} mídias (>24h) e "
+                    f"{deleted_count - images_deleted} msgs (>30d) removidas. Restantes: {total_after}."
                 )
 
                 return {
-                    "status": "SUCCESS",
+                    "status": "SUCCESS" if deleted_count > 0 else "NO_OP",
+                    "images_deleted": images_deleted,
                     "deleted_count": deleted_count,
                     "remaining_count": total_after,
                     "cutoff_date": cutoff_str,
