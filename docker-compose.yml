@@ -34,7 +34,7 @@ services:
     container_name: hermes-api
     restart: unless-stopped
     command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
-    mem_limit: 2048m
+    mem_limit: 1536m
     mem_reservation: 512m
     depends_on:
       hermes-db:
@@ -75,6 +75,7 @@ services:
       - .env
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./portal:/srv/portal:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

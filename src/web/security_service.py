@@ -103,7 +103,7 @@ class SecurityService:
             clean_domain = settings.HERMES_DOMAIN.split(",")[0].split(":")[0].strip()
             if clean_domain and clean_domain != "80":
                 return clean_domain
-        return "brunoconter.duckdns.org"
+        return "brunoconter.tech"
 
     def _resolve_expected_origin(self, host_header: Optional[str] = None, scheme: str = "https") -> str:
         """Determina a origin esperada para validação estrita WebAuthn."""

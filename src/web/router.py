@@ -38,14 +38,48 @@ def verify_auth_token(token: str) -> bool:
 
 
 def require_auth(request: Request, x_dashboard_token: str | None = Header(default=None, alias="X-Dashboard-Token")):
-    """Dependência para proteger endpoints administrativos."""
+    """Dependência para proteger endpoints administrativos e de dados."""
     if not settings.DASHBOARD_AUTH_ENABLED:
         return True
+    # Permite chamadas internas diretas entre containers Docker (ex: Evolution API, hermes_agent)
+    # que não passam pelo Reverse Proxy Caddy (sem X-Forwarded-For / X-Real-IP)
+    forwarded_for = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+    if not forwarded_for and not request.url.path.endswith("/auth/verify"):
+        client_ip = request.client.host if request.client else ""
+        if client_ip in ("127.0.0.1", "::1", "localhost") or client_ip.startswith(("172.", "10.", "192.168.")):
+            return True
     cookie_token = request.cookies.get("whisperzap_session")
     token = x_dashboard_token or cookie_token
     if not token or not verify_auth_token(token):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Autenticação necessária.")
     return True
+
+
+@router.get("/api/auth/verify", include_in_schema=False)
+@router.get("/mnemosine/api/auth/verify", include_in_schema=False)
+async def verify_forward_auth(
+    request: Request,
+    x_dashboard_token: str | None = Header(default=None, alias="X-Dashboard-Token"),
+):
+    """Endpoint para forward_auth do Caddy (Single Sign-On entre serviços)."""
+    if not settings.DASHBOARD_AUTH_ENABLED:
+        return Response(status_code=status.HTTP_200_OK)
+
+    cookie_token = request.cookies.get("whisperzap_session")
+    token = x_dashboard_token or cookie_token
+    if token and verify_auth_token(token):
+        return Response(status_code=status.HTTP_200_OK)
+
+    orig_uri = request.headers.get("x-original-uri") or request.headers.get("x-forwarded-uri") or "/impressaorotulos/"
+    accept = request.headers.get("accept", "")
+    if "/api/" in orig_uri or "text/html" not in accept:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": "Autenticação necessária."})
+
+    from urllib.parse import quote
+    from fastapi.responses import RedirectResponse
+    safe_next = orig_uri if orig_uri.startswith("/") and not orig_uri.startswith("//") else "/impressaorotulos/"
+    return RedirectResponse(url=f"/mnemosine/?next={quote(safe_next)}", status_code=status.HTTP_302_FOUND)
 
 
 class LoginRequest(BaseModel):
@@ -261,11 +295,9 @@ async def serve_dashboard():
     return HTMLResponse(content="<h1>Hermes Control Hub: Carregando...</h1>")
 
 
-@router.get("/whatsapp-qr", response_class=HTMLResponse, summary="Página de Pareamento do WhatsApp")
 @router.get("/whatsapp-connect", response_class=HTMLResponse, include_in_schema=False)
-@router.get("/mnemosine/whatsapp-qr", response_class=HTMLResponse, include_in_schema=False)
 @router.get("/mnemosine/whatsapp-connect", response_class=HTMLResponse, include_in_schema=False)
-async def serve_whatsapp_qr():
+async def serve_whatsapp_qr(_auth=Depends(require_auth)):
     """Entrega a interface visual de pareamento e monitoramento do WhatsApp na Evolution API."""
     qr_file = os.path.join(TEMPLATES_DIR, "whatsapp_qr.html")
     if os.path.exists(qr_file):
@@ -276,7 +308,7 @@ async def serve_whatsapp_qr():
 
 @router.get("/api/whatsapp/status", summary="Status e QR Code do WhatsApp em Tempo Real")
 @router.get("/mnemosine/api/whatsapp/status", include_in_schema=False)
-async def get_whatsapp_status():
+async def get_whatsapp_status(_auth=Depends(require_auth)):
     """Consulta a Evolution API e retorna o estado de conexão e base64 do QR Code."""
     instance = settings.EVOLUTION_INSTANCE
     api_url = settings.EVOLUTION_API_URL.rstrip("/")

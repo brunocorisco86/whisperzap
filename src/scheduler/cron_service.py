@@ -183,7 +183,7 @@ async def _background_scheduler_loop():
                         from src.memory.database import SessionLocal
 
                         with SessionLocal() as db:
-                            w_rep = await weekly_report_service.generate_weekly_report(target_date=today_str, db=db)
+                            w_rep = await weekly_report_service.generate_weekly_report(end_date=today_str, db=db)
                             if w_rep and w_rep.whatsapp_text:
                                 from src.notifications import ntfy_service
                                 if getattr(settings, "NTFY_ENABLED", True) and getattr(settings, "NTFY_TOPIC", None):

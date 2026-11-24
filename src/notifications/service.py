@@ -29,6 +29,40 @@ class NtfyNotificationService:
             return self.family_topic
         return self.topic
 
+    async def _send_telegram(self, title: str, message: str) -> bool:
+        """Envia notificação formatada para o Telegram Bot API configurado via ambiente."""
+        if not getattr(settings, "TELEGRAM_ENABLED", False):
+            return False
+        token = (getattr(settings, "TELEGRAM_BOT_TOKEN", "") or "").strip()
+        chat_id = (getattr(settings, "TELEGRAM_CHAT_ID", "") or "").strip()
+        if not token or not chat_id:
+            return False
+
+        text = f"*{title}*\n\n{message}" if title else message
+        if len(text) > 4000:
+            text = text[:3990] + "\n..."
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"})
+                if resp.status_code == 200:
+                    logger.info(f"✈️ [Telegram] Notificação enviada para chat {chat_id}: '{title}'")
+                    return True
+                # Fallback para texto puro caso haja erro de formatação Markdown
+                if resp.status_code == 400:
+                    plain = f"{title}\n\n{message}" if title else message
+                    if len(plain) > 4000:
+                        plain = plain[:3990] + "\n..."
+                    resp2 = await client.post(url, json={"chat_id": chat_id, "text": plain})
+                    if resp2.status_code == 200:
+                        logger.info(f"✈️ [Telegram] Notificação (texto puro) enviada para chat {chat_id}: '{title}'")
+                        return True
+                logger.warning(f"⚠️ [Telegram] Falha ao enviar ({resp.status_code}): {resp.text}")
+        except Exception as exc:
+            logger.warning(f"⚠️ [Telegram] Erro de rede: {exc}")
+        return False
+
     async def send_notification(
         self,
         message: str,
@@ -39,10 +73,11 @@ class NtfyNotificationService:
         topic: Optional[str] = None,
     ) -> bool:
         """Envia mensagem formatada em Markdown para o tópico ntfy configurado via ambiente."""
+        tg_ok = await self._send_telegram(title=title, message=message)
         target_topic = topic or self.topic
         if not self.enabled or not target_topic:
             logger.debug("Notificação ntfy ignorada (desativado ou sem tópico configurado).")
-            return False
+            return tg_ok
 
         target_url = self.url
         payload: Dict[str, Any] = {
@@ -70,7 +105,7 @@ class NtfyNotificationService:
         except Exception as exc:
             logger.warning(f"⚠️ [ntfy] Erro de rede ao conectar com ntfy ({self.url}): {exc}")
 
-        return False
+        return tg_ok
 
     @staticmethod
     def _sanitize_notification_text(revised_text: str, duration_s: float = 0.0) -> str:

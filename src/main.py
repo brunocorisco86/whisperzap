@@ -22,7 +22,8 @@ from src.dictionary.router import router as dictionary_router
 from src.memory.router import router as memory_router
 from src.contacts.router import router as contacts_router
 from src.analytics.router import router as analytics_router
-from src.web.router import router as web_router, STATIC_DIR
+from src.web.router import router as web_router, STATIC_DIR, require_auth
+from fastapi import Depends
 from src.audit.router import router as audit_router
 from src.whatsapp.router import router as whatsapp_router
 from src.audit.service import log_event
@@ -43,8 +44,9 @@ app = FastAPI(
     title=settings.API_TITLE,
     version=settings.API_VERSION,
     description="Hermes Voice Memory — Transformando comunicação não estruturada em memória e inteligência.",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
     lifespan=lifespan,
 )
 
@@ -105,28 +107,29 @@ if os.path.exists(STATIC_DIR):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.mount("/mnemosine/static", StaticFiles(directory=STATIC_DIR), name="mnemosine_static")
 
-# Inclusão dos roteadores de microsserviços na raiz
+# Inclusão dos roteadores de microsserviços na raiz (protegidos por require_auth)
+_protected = [Depends(require_auth)]
 app.include_router(web_router)
-app.include_router(transcriber_router)
-app.include_router(ai_router, prefix="/api/v1/ai")
-app.include_router(ai_router, prefix="/ai", include_in_schema=False)
-app.include_router(dictionary_router)
-app.include_router(memory_router)
-app.include_router(contacts_router)
-app.include_router(analytics_router)
-app.include_router(audit_router)
-app.include_router(audit_router, prefix="/api/audit", include_in_schema=False)
-app.include_router(whatsapp_router)
+app.include_router(transcriber_router, dependencies=_protected)
+app.include_router(ai_router, prefix="/api/v1/ai", dependencies=_protected)
+app.include_router(ai_router, prefix="/ai", include_in_schema=False, dependencies=_protected)
+app.include_router(dictionary_router, dependencies=_protected)
+app.include_router(memory_router, dependencies=_protected)
+app.include_router(contacts_router, dependencies=_protected)
+app.include_router(analytics_router, dependencies=_protected)
+app.include_router(audit_router, dependencies=_protected)
+app.include_router(audit_router, prefix="/api/audit", include_in_schema=False, dependencies=_protected)
+app.include_router(whatsapp_router, dependencies=_protected)
 
-# Inclusão dos roteadores sob o sub-caminho /mnemosine
-app.include_router(transcriber_router, prefix="/mnemosine", include_in_schema=False)
-app.include_router(ai_router, prefix="/mnemosine/api/v1/ai", include_in_schema=False)
-app.include_router(dictionary_router, prefix="/mnemosine", include_in_schema=False)
-app.include_router(memory_router, prefix="/mnemosine", include_in_schema=False)
-app.include_router(contacts_router, prefix="/mnemosine", include_in_schema=False)
-app.include_router(analytics_router, prefix="/mnemosine", include_in_schema=False)
-app.include_router(audit_router, prefix="/mnemosine", include_in_schema=False)
-app.include_router(whatsapp_router, prefix="/mnemosine", include_in_schema=False)
+# Inclusão dos roteadores sob o sub-caminho /mnemosine (protegidos por require_auth)
+app.include_router(transcriber_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
+app.include_router(ai_router, prefix="/mnemosine/api/v1/ai", include_in_schema=False, dependencies=_protected)
+app.include_router(dictionary_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
+app.include_router(memory_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
+app.include_router(contacts_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
+app.include_router(analytics_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
+app.include_router(audit_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
+app.include_router(whatsapp_router, prefix="/mnemosine", include_in_schema=False, dependencies=_protected)
 
 
 
@@ -161,7 +164,7 @@ async def health_check():
     tags=["Health"],
     include_in_schema=False,
 )
-async def health_tokens():
+async def health_tokens(_auth=Depends(require_auth)):
     """Valida formato, presença, mascaramento e conectividade ativa das credenciais de API."""
     from src.audit.router import check_tokens_health
     return await check_tokens_health()
@@ -169,23 +172,143 @@ async def health_tokens():
 
 
 @app.get(
+    "/mnemosine/whatsapp-qr",
+    response_class=Response,
+    tags=["WhatsApp"],
+    include_in_schema=False,
+)
+@app.get(
     "/whatsapp-qr",
     response_class=Response,
     tags=["WhatsApp"],
     summary="Exibe QR Code do WhatsApp para pareamento com celular",
 )
-async def whatsapp_qr_page():
-    """Gera página HTML com o QR Code ao vivo da Evolution API para escanear no celular."""
+async def whatsapp_qr_page(request: Request):
+    """Gera página HTML com o QR Code ao vivo da Evolution API (ou login integrado se não autenticado)."""
     import urllib.request
     import json
+    from fastapi.responses import HTMLResponse
+    from src.web.router import verify_auth_token
+
+    is_authed = not settings.DASHBOARD_AUTH_ENABLED
+    if not is_authed:
+        forwarded_for = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+        client_ip = request.client.host if request.client else ""
+        if not forwarded_for and (client_ip in ("127.0.0.1", "::1", "localhost") or client_ip.startswith(("172.", "10.", "192.168."))):
+            is_authed = True
+        else:
+            token_candidate = (
+                request.headers.get("x-dashboard-token")
+                or request.cookies.get("whisperzap_session")
+                or request.query_params.get("token")
+            )
+            if token_candidate and verify_auth_token(token_candidate):
+                is_authed = True
+
+    if not is_authed:
+        login_html = """<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mnemosine — Autenticação QR Code</title>
+    <style>
+        body { margin:0; background:linear-gradient(135deg,#0f172a,#1e293b); color:#f8fafc; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+        .card { background:#1e293b; border:1px solid #334155; padding:36px; border-radius:20px; width:100%; max-width:380px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.5); text-align:center; }
+        h1 { font-size:22px; margin:0 0 8px; color:#38bdf8; }
+        p { font-size:14px; color:#94a3b8; margin:0 0 20px; }
+        input { width:100%; box-sizing:border-box; padding:12px 14px; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:15px; margin-bottom:12px; }
+        button { width:100%; padding:12px; border-radius:10px; border:none; font-size:15px; font-weight:600; cursor:pointer; margin-bottom:10px; }
+        .btn-primary { background:#0284c7; color:white; }
+        .btn-fido { background:#334155; color:#e2e8f0; border:1px solid #475569; }
+        .err { color:#f87171; font-size:13px; min-height:18px; margin-top:6px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🔐 Mnemosine — QR WhatsApp</h1>
+        <p>Autentique-se para visualizar e escanear o QR Code.</p>
+        <input id="pw" type="password" placeholder="Senha do painel" autofocus />
+        <button class="btn-primary" onclick="doLogin()">Entrar com Senha</button>
+        <button class="btn-fido" onclick="doFido()">🔑 Entrar com Chave FIDO2</button>
+        <div id="err" class="err"></div>
+    </div>
+    <script>
+        async function doLogin() {
+            const err = document.getElementById('err');
+            err.textContent = '';
+            const pw = document.getElementById('pw').value;
+            try {
+                const r = await fetch('/mnemosine/api/auth/login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({password: pw})
+                });
+                const d = await r.json();
+                if (!r.ok) { err.textContent = d.detail || 'Senha incorreta.'; return; }
+                window.location.href = '/mnemosine/whatsapp-qr?token=' + encodeURIComponent(d.token);
+            } catch (e) { err.textContent = 'Erro de conexão: ' + e; }
+        }
+        function b64urlToBuf(s) {
+            s = s.replace(/-/g, '+').replace(/_/g, '/');
+            while (s.length % 4) s += '=';
+            const bin = atob(s);
+            const buf = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+            return buf.buffer;
+        }
+        function bufToB64url(buf) {
+            const bytes = new Uint8Array(buf);
+            let bin = '';
+            for (const b of bytes) bin += String.fromCharCode(b);
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+        async function doFido() {
+            const err = document.getElementById('err');
+            err.textContent = '';
+            try {
+                const optRes = await fetch('/mnemosine/api/auth/fido2/login/options', {method: 'POST'});
+                const opts = await optRes.json();
+                if (!optRes.ok) { err.textContent = opts.detail || 'Erro FIDO2.'; return; }
+                opts.challenge = b64urlToBuf(opts.challenge);
+                if (opts.allowCredentials) {
+                    opts.allowCredentials = opts.allowCredentials.map(c => ({...c, id: b64urlToBuf(c.id)}));
+                }
+                const cred = await navigator.credentials.get({publicKey: opts});
+                const payload = {
+                    id: cred.id,
+                    rawId: bufToB64url(cred.rawId),
+                    type: cred.type,
+                    response: {
+                        authenticatorData: bufToB64url(cred.response.authenticatorData),
+                        clientDataJSON: bufToB64url(cred.response.clientDataJSON),
+                        signature: bufToB64url(cred.response.signature),
+                        userHandle: cred.response.userHandle ? bufToB64url(cred.response.userHandle) : null
+                    }
+                };
+                const verRes = await fetch('/mnemosine/api/auth/fido2/login/verify', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({credential_json: JSON.stringify(payload)})
+                });
+                const ver = await verRes.json();
+                if (!verRes.ok) { err.textContent = ver.detail || 'Falha FIDO2.'; return; }
+                window.location.href = '/mnemosine/whatsapp-qr?token=' + encodeURIComponent(ver.token);
+            } catch (e) { err.textContent = 'Erro FIDO2: ' + e; }
+        }
+        document.getElementById('pw').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+    </script>
+</body>
+</html>"""
+        return HTMLResponse(content=login_html, status_code=401)
 
     token = settings.WHATSAPP_API_TOKEN or "seu_token_whatsapp_aqui"
     req = urllib.request.Request(
-        "http://localhost:8080/instance/connect/hermes",
+        "http://hermes-evolution-api:8080/instance/connect/hermes",
         headers={"apikey": token},
     )
     try:
-        with urllib.request.urlopen(req, timeout=5) as response:
+        with urllib.request.urlopen(req, timeout=10) as response:
             data = json.loads(response.read().decode())
             b64 = data.get("base64", "")
             if b64:
@@ -241,6 +364,4 @@ async def whatsapp_qr_page():
     </div>
 </body>
 </html>"""
-    from fastapi.responses import HTMLResponse
     return HTMLResponse(content=html)
-

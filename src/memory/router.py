@@ -867,7 +867,7 @@ async def get_token_savings_metrics():
     tags=["memory", "3d", "embeddings"],
 )
 async def export_vector_space_3d(
-    format: str = Query(default="json", enum=["json", "ply", "obj"], description="Formato de exportação 3D"),
+    format: str = Query(default="json", pattern="^(json|ply|obj)$", description="Formato de exportação 3D"),
     scale: float = Query(default=100.0, ge=1.0, le=1000.0, description="Fator de escala espacial"),
     db: Session = Depends(get_db),
 ):

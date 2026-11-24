@@ -1,5 +1,5 @@
 # ==============================================================================
-# Caddyfile — Reverse Proxy Multi-Serviços com HTTPS Automático
+# Caddyfile — Reverse Proxy Multi-Serviços com HTTPS Automático & SSO
 # ==============================================================================
 
 {
@@ -23,9 +23,94 @@
         -Server
     }
 
-    # Redirecionamento da raiz para /mnemosine/
-    redir / /mnemosine/ 308
+    # Portal de Serviços na raiz (apenas / e /index.html)
+    @portal path / /index.html
+    handle @portal {
+        root * /srv/portal
+        rewrite * /index.html
+        file_server
+    }
+
     redir /mnemosine /mnemosine/ 308
+
+    # Redirecionamentos Piscicultura Patel (/psicultura e alias /piscicultura)
+    redir /psicultura /psicultura/ 308
+    redir /piscicultura /psicultura/ 308
+
+    # Serviço 6: Reformulação de Microrregiões C.Vale (Subpath /microrregioes)
+    redir /microrregioes /microrregioes/ 308
+
+    handle_path /microrregioes/* {
+        reverse_proxy microrregioes_web:5006 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Prefix /microrregioes
+        }
+    }
+
+    # Serviço 5: Clima200 Monitor — Vencomatic C.Vale (Subpath /clima200)
+    redir /clima200 /clima200/ 308
+
+    handle /clima200/health {
+        rewrite * /health
+        reverse_proxy clima200_web:5006
+    }
+
+    handle_path /clima200/* {
+        reverse_proxy clima200_web:5006 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Prefix /clima200
+        }
+    }
+
+    # Serviço 4: Módulo Sanitário Digital — Receituário Veterinário C.Vale (Subpath /receituario)
+    redir /receituario /receituario/ 308
+
+    handle_path /receituario/* {
+        reverse_proxy receituario_web:5005 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Prefix /receituario
+        }
+    }
+
+    # Serviço 3: Impressão de Rótulos de Ração C.Vale (Subpath /impressaorotulos)
+    redir /impressaorotulos /impressaorotulos/ 308
+
+    # Healthcheck público do Rótulos para o card do Portal
+    handle /impressaorotulos/health {
+        rewrite * /health
+        reverse_proxy labelreprint_web:5001
+    }
+
+    # Serviço 3: Impressão de Rótulos de Ração C.Vale (Subpath /impressaorotulos - Autenticação Própria)
+    handle_path /impressaorotulos/* {
+        reverse_proxy labelreprint_web:5001 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Prefix /impressaorotulos
+        }
+    }
+
+    # Serviço 2: Piscicultura Patel (Subpath /psicultura)
+    handle_path /psicultura/* {
+        reverse_proxy piscicultura_web:5000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Prefix /psicultura
+        }
+    }
 
     # Serviço 1: Mnemosine Voice Intelligence & Control Hub
     handle /mnemosine* {
@@ -42,28 +127,15 @@
         reverse_proxy hermes-api:8000
     }
 
-    # Webhook nativo do WhatsApp (Evolution API -> Hermes)
-    handle /api/v1/whatsapp/* {
-        reverse_proxy hermes-api:8000
-    }
-
     # Rota de health check pública
     handle /health {
         reverse_proxy hermes-api:8000
     }
 
-    # --------------------------------------------------------------------------
-    # Espaço reservado para futuros serviços (Exemplos):
-    # --------------------------------------------------------------------------
-    # handle /evolution* {
-    #     reverse_proxy hermes-evolution-api:8080
-    # }
-    # handle /n8n* {
-    #     reverse_proxy n8n:5678
-    # }
-    # handle /grafana* {
-    #     reverse_proxy grafana:3000
-    # }
+    # Bloqueio explícito (404) para qualquer rota não mapeada (evita falsos-positivos em scanners)
+    handle {
+        respond "Not Found" 404
+    }
 
     # Logs de acesso estruturados em JSON
     log {

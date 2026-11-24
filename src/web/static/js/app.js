@@ -200,6 +200,11 @@ async function handleAuthLogin() {
       if (overlay) overlay.style.display = 'none';
       if (errorMsg) errorMsg.style.display = 'none';
       showToast('✅ Acesso autorizado!');
+      const nextUrl = new URLSearchParams(window.location.search).get('next');
+      if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
+        window.location.href = nextUrl;
+        return;
+      }
 
       // Carrega os dados após login bem-sucedido
       loadStats();
@@ -4950,7 +4955,13 @@ async function handleFido2Login() {
     if (verifyRes.ok) {
       const overlay = document.getElementById('auth-overlay');
       if (overlay) overlay.style.display = 'none';
+      if (verifyData.token) localStorage.setItem(AUTH_TOKEN_KEY, verifyData.token);
       showToast('🔑 Bem-vindo! Login com Chave FIDO2 efetuado com sucesso.');
+      const nextUrl = new URLSearchParams(window.location.search).get('next');
+      if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
+        window.location.href = nextUrl;
+        return;
+      }
       if (typeof initApp === 'function') initApp();
       else window.location.reload();
     } else {

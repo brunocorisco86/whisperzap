@@ -39,7 +39,7 @@ services:
     image: evoapicloud/evolution-api:latest
     container_name: hermes-evolution-api
     restart: unless-stopped
-    mem_limit: 768m
+    mem_limit: 512m
     mem_reservation: 256m
     dns:
       - 1.1.1.1
@@ -66,7 +66,7 @@ services:
       CACHE_REDIS_URI: redis://evolution-redis:6379
       LOG_LEVEL: ERROR,WARN,INFO
       CONFIG_SESSION_PHONE_CLIENT: "Hermes Voice Memory"
-      NODE_OPTIONS: "--max-old-space-size=512"
+      NODE_OPTIONS: "--max-old-space-size=384"
     depends_on:
       - evolution-redis
     volumes:

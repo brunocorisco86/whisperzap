@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     NTFY_FAMILY_TOPIC: str = "EEpT9fCTfBkjC4bg"
     NTFY_INCLUDE_RAW_STT: bool = False
     NOTIFY_VIA_WHATSAPP: bool = False
+    TELEGRAM_ENABLED: bool = False
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
 
     # Orquestração JEV (Judge - Evaluator - Verifier)
     JEV_ENABLED: bool = True

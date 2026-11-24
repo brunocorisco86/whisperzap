@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Serviços · brunoconter.tech</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛰️</text></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            --panel: rgba(30, 41, 59, 0.7);
+            --panel-hover: rgba(30, 41, 59, 0.95);
+            --border: rgba(255, 255, 255, 0.08);
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --primary: #06b6d4;
+            --ok: #10b981;
+            --err: #ef4444;
+            --wait: #64748b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+        body { background: var(--bg); background-attachment: fixed; color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1100px; width: 100%; margin: 0 auto; padding: 2.5rem 1.5rem; flex: 1; display: flex; flex-direction: column; gap: 2.25rem; }
+
+        header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
+        .title { font-size: 1.75rem; font-weight: 700; background: linear-gradient(to right, #22d3ee, #818cf8); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: -0.025em; }
+        .subtitle { color: var(--muted); font-size: 0.875rem; margin-top: 0.25rem; font-family: 'JetBrains Mono', monospace; }
+        .header-right { display: flex; align-items: center; gap: 0.75rem; }
+        .clock { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: var(--muted); }
+        .summary { font-size: 0.75rem; font-weight: 600; padding: 0.35rem 0.8rem; border-radius: 9999px; letter-spacing: 0.05em; text-transform: uppercase; background: rgba(6,182,212,0.1); border: 1px solid rgba(6,182,212,0.2); color: var(--primary); }
+
+        h2 { font-size: 0.8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+        h2 button { margin-left: auto; background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 0.3rem 0.7rem; font-size: 0.75rem; cursor: pointer; text-transform: none; letter-spacing: 0; }
+        h2 button:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; }
+        .card { background: var(--panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column; gap: 0.85rem; text-decoration: none; color: inherit; transition: all 0.2s ease; box-shadow: 0 10px 30px -10px rgba(0,0,0,0.5); position: relative; }
+        a.card:hover { background: var(--panel-hover); border-color: rgba(6,182,212,0.35); transform: translateY(-3px); box-shadow: 0 14px 34px -10px rgba(6,182,212,0.25); }
+        a.card:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+        .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+        .icon { font-size: 2rem; line-height: 1; }
+        .name { font-size: 1.1rem; font-weight: 600; }
+        .desc { font-size: 0.875rem; color: var(--muted); line-height: 1.5; flex: 1; }
+        .route { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--primary); display: flex; align-items: center; justify-content: space-between; }
+        .route .go { color: var(--muted); transition: transform 0.2s; }
+        a.card:hover .route .go { transform: translateX(4px); color: var(--primary); }
+
+        .badge { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.72rem; font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 9999px; white-space: nowrap; border: 1px solid; }
+        .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+        .badge.wait { color: var(--wait); border-color: rgba(100,116,139,0.3); background: rgba(100,116,139,0.1); }
+        .badge.wait .dot { animation: pulse 1.2s infinite; }
+        .badge.ok { color: var(--ok); border-color: rgba(16,185,129,0.3); background: rgba(16,185,129,0.1); }
+        .badge.ok .dot { box-shadow: 0 0 8px var(--ok); }
+        .badge.err { color: var(--err); border-color: rgba(239,68,68,0.3); background: rgba(239,68,68,0.1); }
+        .latency { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--muted); }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .infra { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+        .infra .card { padding: 1.1rem 1.25rem; gap: 0.4rem; box-shadow: none; background: rgba(30,41,59,0.45); }
+        .infra .name { font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem; }
+        .infra .desc { font-size: 0.8rem; }
+        .infra .tag { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--wait); }
+
+        footer { text-align: center; padding: 1.5rem; font-size: 0.75rem; color: var(--wait); border-top: 1px solid var(--border); }
+        @media (max-width: 600px) { .container { padding: 1.5rem 1rem; } .title { font-size: 1.4rem; } .grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <div class="title">🛰️ Serviços</div>
+            <div class="subtitle">brunoconter.tech · VPS Hostinger</div>
+        </div>
+        <div class="header-right">
+            <span class="summary" id="summary">Verificando…</span>
+            <span class="clock" id="clock"></span>
+        </div>
+    </header>
+
+    <section>
+        <h2>Aplicações <button type="button" id="refresh" title="Verificar status agora">↻ Atualizar</button></h2>
+        <div class="grid" id="apps"></div>
+    </section>
+
+    <section>
+        <h2>Infraestrutura (interna, sem acesso público)</h2>
+        <div class="grid infra" id="infra"></div>
+    </section>
+</div>
+<footer>Status verificado no seu navegador a cada 60 s · <span id="last-check">—</span></footer>
+
+<script>
+    // Para adicionar um serviço: inclua um item aqui e uma rota no Caddyfile.
+    const SERVICES = [
+        { id: "microrregioes", icon: "🗺️", name: "Microrregiões C.Vale",
+          desc: "Gestão geoespacial de granjas, agrupamento de microrregiões e exportação KML/KMZ.",
+          url: "/microrregioes/", health: "/microrregioes/api/health" },
+        { id: "mnemosine", icon: "🧠", name: "Mnemosine",
+          desc: "Voice Intelligence & Control Hub: transcrição Whisper, memória e integração WhatsApp.",
+          url: "/mnemosine/", health: "/health" },
+        { id: "psicultura", icon: "🐟", name: "Piscicultura Patel",
+          desc: "Dashboard de monitoramento IoT de tanques, coletor Noctua e alertas via WhatsApp.",
+          url: "/psicultura/", health: "/psicultura/", redirectOk: true },
+        { id: "rotulos", icon: "🏷️", name: "Impressão de Rótulos C.Vale",
+          desc: "Emissão avulsa e por núcleo de rótulos de ração em PDF, sumários de entregas e envio por e-mail.",
+          url: "/impressaorotulos/", health: "/impressaorotulos/health" },
+        { id: "receituario", icon: "🩺", name: "Receituário Veterinário C.Vale",
+          desc: "Módulo Sanitário Digital: cálculo de dose por peso vivo de aves, emissão de PDF A4 e assinatura SafeID (ICP-Brasil).",
+          url: "/receituario/", health: "/receituario/health" },
+        { id: "clima200", icon: "🌡️", name: "Clima200 Monitor",
+          desc: "Telemetria Vencomatic (Navi / Argos 1 e 2): eficiência térmica, kW/kWh recuperados e alertas de sonda.",
+          url: "/clima200/", health: "/clima200/health" },
+    ];
+
+    const INFRA = [
+        { icon: "🔒", name: "Caddy", desc: "Reverse proxy e HTTPS automático (Let's Encrypt).", tag: "hermes-caddy" },
+        { icon: "💬", name: "Evolution API", desc: "Conector WhatsApp (Baileys).", tag: "hermes-evolution-api" },
+        { icon: "🐘", name: "PostgreSQL / pgvector", desc: "Banco relacional e vetorial.", tag: "hermes-db" },
+        { icon: "⚡", name: "Redis", desc: "Cache e filas da Evolution API.", tag: "hermes-evolution-redis" },
+        { icon: "🤖", name: "Hermes Agent", desc: "Agente de automação e gateway.", tag: "hermes_agent" },
+    ];
+
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    document.getElementById("apps").innerHTML = SERVICES.map(s => `
+        <a class="card" href="${esc(s.url)}" id="card-${s.id}">
+            <div class="card-top">
+                <span class="icon">${s.icon}</span>
+                <span class="badge wait" id="badge-${s.id}"><span class="dot"></span><span class="lbl">Verificando…</span></span>
+            </div>
+            <div class="name">${esc(s.name)}</div>
+            <div class="desc">${esc(s.desc)}</div>
+            <div class="route"><span>${esc(s.url)} <span class="latency" id="lat-${s.id}"></span></span><span class="go">→</span></div>
+        </a>`).join("");
+
+    document.getElementById("infra").innerHTML = INFRA.map(i => `
+        <div class="card">
+            <div class="name"><span>${i.icon}</span>${esc(i.name)}</div>
+            <div class="desc">${esc(i.desc)}</div>
+            <div class="tag">${esc(i.tag)}</div>
+        </div>`).join("");
+
+    function setBadge(id, state, ms) {
+        const b = document.getElementById(`badge-${id}`);
+        b.className = `badge ${state}`;
+        b.querySelector(".lbl").textContent = state === "ok" ? "Online" : state === "err" ? "Offline" : "Verificando…";
+        document.getElementById(`lat-${id}`).textContent = state === "ok" && ms != null ? `· ${ms} ms` : "";
+    }
+
+    async function check(svc) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        const t0 = performance.now();
+        try {
+            const r = await fetch(svc.health, { cache: "no-store", redirect: "manual", signal: ctrl.signal });
+            const up = r.ok || (svc.redirectOk && (r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400)));
+            setBadge(svc.id, up ? "ok" : "err", Math.round(performance.now() - t0));
+            return up;
+        } catch {
+            setBadge(svc.id, "err");
+            return false;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function checkAll() {
+        SERVICES.forEach(s => setBadge(s.id, "wait"));
+        const results = await Promise.all(SERVICES.map(check));
+        const up = results.filter(Boolean).length;
+        const sum = document.getElementById("summary");
+        sum.textContent = `${up}/${SERVICES.length} online`;
+        sum.style.color = up === SERVICES.length ? "var(--ok)" : up === 0 ? "var(--err)" : "#f59e0b";
+        document.getElementById("last-check").textContent = "última verificação " + new Date().toLocaleTimeString("pt-BR");
+    }
+
+    function tick() {
+        document.getElementById("clock").textContent = new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+    }
+
+    document.getElementById("refresh").addEventListener("click", checkAll);
+    tick(); setInterval(tick, 1000);
+    checkAll(); setInterval(checkAll, 60000);
+</script>
+</body>
+</html>
