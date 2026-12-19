@@ -62,6 +62,7 @@ const statGraphNodesEl = document.getElementById('stat-graph-nodes');
 const contactSearchInput = document.getElementById('contact-search');
 const contactFilterRole = document.getElementById('contact-filter-role');
 const contactFilterPeriod = document.getElementById('contact-filter-period');
+const contactFilterTranscribe = document.getElementById('contact-filter-transcribe');
 const dictSearchInput = document.getElementById('dict-search');
 const dictFilterCategory = document.getElementById('dict-filter-category');
 const tasksSearchInput = document.getElementById('tasks-search');
@@ -280,6 +281,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   contactSearchInput.addEventListener('input', renderContacts);
   contactFilterRole.addEventListener('change', renderContacts);
   if (contactFilterPeriod) contactFilterPeriod.addEventListener('change', renderContacts);
+  if (contactFilterTranscribe) contactFilterTranscribe.addEventListener('change', renderContacts);
   
   const contactsLimitSelect = document.getElementById('contacts-limit-select');
   if (contactsLimitSelect) {
@@ -1110,6 +1112,7 @@ function renderContacts() {
   const searchTerm = contactSearchInput.value.toLowerCase().trim();
   const filterRole = contactFilterRole.value.toUpperCase();
   const filterPeriod = (contactFilterPeriod ? contactFilterPeriod.value : 'today').toLowerCase();
+  const filterTranscribe = (contactFilterTranscribe ? contactFilterTranscribe.value : '').toLowerCase();
 
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -1124,6 +1127,9 @@ function renderContacts() {
       (c.role && c.role.toLowerCase().includes(searchTerm))
     );
     const matchRole = !filterRole || (c.role && c.role.toUpperCase() === filterRole);
+    const matchTranscribe = !filterTranscribe
+      || (filterTranscribe === 'on' && !!c.transcribe_audio)
+      || (filterTranscribe === 'off' && !c.transcribe_audio);
 
     let matchPeriod = true;
     if (filterPeriod !== 'all') {
@@ -1141,7 +1147,7 @@ function renderContacts() {
       }
     }
 
-    return matchSearch && matchRole && matchPeriod;
+    return matchSearch && matchRole && matchTranscribe && matchPeriod;
   });
 
   // Se filtrado por período ou busca, ordena por data de interação mais recente
@@ -1227,23 +1233,14 @@ function renderContacts() {
           </div>
         </div>
 
-        <div class="contact-toggles-row">
-          <!-- Toggle de Permissão para Gerar Tarefas -->
-          <label class="toggle-tasks-wrapper ${canGenTasks ? 'active' : ''}" title="Permitir que mensagens deste contato gerem tarefas acionáveis para você">
-            <span class="toggle-switch-ui">
-              <input type="checkbox" ${canGenTasks ? 'checked' : ''} onchange="toggleContactTasks('${c.id || cleanPhone || c.name}')">
-              <span class="toggle-switch-slider"></span>
-            </span>
-            <span class="toggle-tasks-label">${canGenTasks ? '⚡ Cria Tarefas' : '⚡ Tarefas OFF'}</span>
-          </label>
-
+        <div class="contact-toggles-row" style="grid-template-columns: 1fr;">
           <!-- Toggle de Allowlist para Transcrição de Áudio (Gemini STT) -->
           <label class="toggle-tasks-wrapper toggle-audio-wrapper ${c.transcribe_audio ? 'active' : ''}" title="Allowlist: permitir transcrever áudios deste contato via Gemini e responder 🤖 _Transcrição_">
             <span class="toggle-switch-ui">
               <input type="checkbox" ${c.transcribe_audio ? 'checked' : ''} onchange="toggleContactTranscribe('${c.id || cleanPhone || c.name}')">
               <span class="toggle-switch-slider"></span>
             </span>
-            <span class="toggle-tasks-label">${c.transcribe_audio ? '🎙️ Transcreve Áudio' : '🎙️ Áudio OFF'}</span>
+            <span class="toggle-tasks-label">${c.transcribe_audio ? '🎙️ Transcreve Áudio (ON)' : '🔇 Áudio OFF'}</span>
           </label>
         </div>
 

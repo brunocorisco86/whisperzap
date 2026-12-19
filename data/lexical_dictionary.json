@@ -2,9 +2,7 @@
   {
     "term": "C.Vale",
     "phonetic_variations": [
-      "Sevala",
       "sevala",
-      "Sevale",
       "sevale",
       "cvale",
       "c vale",
@@ -16,7 +14,7 @@
       "si vale"
     ],
     "expansion": "Cooperativa Agroindustrial C.Vale",
-    "category": "AGRONEGOCIO_COOP",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Cooperativa agroindustrial de integração avícola e grãos.",
     "id": "2ae3ba5f",
     "created_at": "2026-08-14T22:47:18.174163"
@@ -24,14 +22,13 @@
   {
     "term": "Agrocenter",
     "phonetic_variations": [
-      "agrocenter",
       "agro center",
       "agrocênter",
       "agro-center",
       "agro senter"
     ],
     "expansion": "Portal Agrocenter C.Vale",
-    "category": "AGRONEGOCIO_COOP",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Portal ERP e centralizador de pedidos de ração e insumos agropecuários.",
     "id": "7a8b9c01",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -39,15 +36,13 @@
   {
     "term": "eProdutor",
     "phonetic_variations": [
-      "ep",
       "e-produtor",
-      "EP",
       "e produtor",
       "aplicativo do produtor",
       "eprodutor"
     ],
     "expansion": "Aplicativo eProdutor C.Vale",
-    "category": "AGRONEGOCIO_COOP",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Plataforma digital de relacionamento e gestão para produtores integrados da C.Vale.",
     "id": "3dd119a9",
     "created_at": "2026-08-14T22:47:18.174150"
@@ -64,7 +59,7 @@
       "mtech systems"
     ],
     "expansion": "Mtech Systems",
-    "category": "SISTEMAS_ERP",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Software global de gestão de integração e rastreabilidade avícola.",
     "id": "8b9c0d12",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -79,7 +74,7 @@
       "amino sql"
     ],
     "expansion": "Mtech Amino ERP",
-    "category": "SISTEMAS_ERP",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Banco de dados MS SQL Server e backend do ecossistema Mtech Systems.",
     "id": "9c0d1e23",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -88,13 +83,12 @@
     "term": "BRIM",
     "phonetic_variations": [
       "brin",
-      "brim",
       "b r i m",
       "módulo brim",
       "modulo brim"
     ],
     "expansion": "Broiler Integration Module (Mtech)",
-    "category": "SISTEMAS_ERP",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Módulo de controle zootécnico e acompanhamento de lotes de frango de corte.",
     "id": "0d1e2f34",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -103,13 +97,12 @@
     "term": "FMIM",
     "phonetic_variations": [
       "fmin",
-      "fmim",
       "f m i m",
       "módulo fmim",
       "modulo fmim"
     ],
     "expansion": "Feed Mill Integration Module (Mtech)",
-    "category": "SISTEMAS_ERP",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Módulo de gestão de fábrica de ração e formulação nutricional.",
     "id": "1e2f3a45",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -120,17 +113,15 @@
       "t em s",
       "temesse",
       "tem esse",
-      "tms",
       "t.m.s.",
       "t em esse",
       "têmessi",
-      "roteirizador",
       "t m s",
       "sistema tms",
       "têemeésse"
     ],
     "expansion": "Transportation Management System",
-    "category": "LOGISTICA_SILOS",
+    "category": "EMPRESA_SISTEMAS",
     "description": "Sistema de gestão de transporte utilizado para alocação de cargas e logística de ração.",
     "id": "2f3a4b56",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -143,23 +134,21 @@
       "nivel de racao",
       "silo de racao",
       "telemetria de silo",
-      "sensores de silos"
+      "sensores de silos",
+      "sensores de silo io te",
+      "silos iot"
     ],
-    "expansion": "Monitoramento de Nível de Silos de Ração",
-    "category": "EQUIPAMENTOS_IOT",
-    "description": "Sensores IoT de pesagem e nível nos silos de armazenagem de ração.",
+    "expansion": "Monitoramento e Telemetria de Silos de Ração (IoT)",
+    "category": "IOT_TELEMETRIA",
+    "description": "Sensores IoT de pesagem e nível nos silos de armazenagem de ração (unificado com Silos IoT).",
     "id": "7e72e302",
     "created_at": "2026-08-14T22:47:18.174189"
   },
   {
     "term": "FAL",
     "phonetic_variations": [
-      "FAU",
       "fau",
       "fao",
-      "fal",
-      "falo",
-      "Falo",
       "folha de lote",
       "folha do lote",
       "ficha de lote",
@@ -168,7 +157,7 @@
       "ficha de acompanhamento de lote"
     ],
     "expansion": "Ficha de Acompanhamento de Lote",
-    "category": "ZOOTECNIA_MANEJO",
+    "category": "ZOOTECNIA_CAMPO",
     "description": "Documento e registro diário com mortalidade, consumo de ração e peso das aves.",
     "id": "21d8730a",
     "created_at": "2026-08-14T22:47:18.174119"
@@ -176,13 +165,12 @@
   {
     "term": "IEP",
     "phonetic_variations": [
-      "iep",
       "i e p",
       "indice de eficiencia produtiva",
       "índice de eficiência produtiva"
     ],
     "expansion": "Índice de Eficiência Produtiva",
-    "category": "ZOOTECNIA_MANEJO",
+    "category": "ZOOTECNIA_CAMPO",
     "description": "Métrica zootécnica de desempenho global do lote avícola.",
     "id": "e2a27761",
     "created_at": "2026-08-14T22:47:18.174196"
@@ -191,13 +179,12 @@
     "term": "Conversão Alimentar",
     "phonetic_variations": [
       "conversao alimentar",
-      "ca",
       "c.a.",
       "c a",
       "taxa de conversao"
     ],
     "expansion": "Taxa de Conversão Alimentar (CA)",
-    "category": "NUTRICAO_RACAO",
+    "category": "ZOOTECNIA_CAMPO",
     "description": "Quilogramas de ração consumida por quilograma de peso vivo produzido.",
     "id": "9b8cbe88",
     "created_at": "2026-08-14T22:47:18.174203"
@@ -208,11 +195,10 @@
       "mhotilidade",
       "hotelidade",
       "motilidade",
-      "mortalidade das aves",
-      "perda de lote"
+      "mortalidade das aves"
     ],
     "expansion": "Mortalidade Diária do Aviário",
-    "category": "ZOOTECNIA_MANEJO",
+    "category": "ZOOTECNIA_CAMPO",
     "description": "Contagem de perdas diárias no lote avícola.",
     "id": "c2b9e1ac",
     "created_at": "2026-08-14T22:47:18.174173"
@@ -226,7 +212,7 @@
       "intervalo de lote"
     ],
     "expansion": "Período de Vazio Sanitário",
-    "category": "SANIDADE_QUALIDADE",
+    "category": "ZOOTECNIA_CAMPO",
     "description": "Período de desinfecção, descanso e preparação do aviário entre lotes sucessivos.",
     "id": "58a103bf",
     "created_at": "2026-08-14T22:47:18.174181"
@@ -237,11 +223,10 @@
       "pintinho",
       "pintinhos",
       "pintainho",
-      "alojamento de pintos",
-      "alojamento"
+      "alojamento de pintos"
     ],
     "expansion": "Alojamento de Pintainhos de 1 Dia",
-    "category": "ZOOTECNIA_MANEJO",
+    "category": "ZOOTECNIA_CAMPO",
     "description": "Chegada e recepção do lote de aves no aviário com aquecimento e forragem.",
     "id": "3a4b5c67",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -249,14 +234,11 @@
   {
     "term": "Apanha e Abate",
     "phonetic_variations": [
-      "apanha",
-      "abate",
       "previsao de abate",
-      "apanha de frangos",
-      "carregamento"
+      "apanha de frangos"
     ],
     "expansion": "Programação de Apanha e Abate de Frangos",
-    "category": "FRIGORIFICO_ABATE",
+    "category": "ZOOTECNIA_CAMPO",
     "description": "Operação de captura, pesagem final e transporte de aves para o frigorífico.",
     "id": "4b5c6d78",
     "created_at": "2026-08-15T01:06:00.000000"
@@ -264,26 +246,14 @@
   {
     "term": "Hermes",
     "phonetic_variations": [
-      "hermes",
       "érmes",
       "agente hermes",
       "copiloto hermes"
     ],
-    "expansion": "Hermes Voice Memory & Reasoning Agent",
-    "category": "IA_AUTOMACAO",
-    "description": "Agente cognitivo com RAG híbrido, memória vetorial e grafo de conhecimento.",
+    "expansion": "Mnemosine / WhisperZap",
+    "category": "IA_PROJETOS",
+    "description": "Assistente enxuto de transcrição seletiva de áudios do WhatsApp via Google AI Studio Free Tier.",
     "id": "5c6d7e89",
     "created_at": "2026-08-15T01:06:00.000000"
-  },
-  {
-    "term": "Silos IoT",
-    "phonetic_variations": [
-      "sensores de silo io te"
-    ],
-    "expansion": null,
-    "category": "LOGISTICA_SILOS",
-    "description": "Promovido manualmente a partir de: 'sensores de silo io te' (Estamos instalando sensores de silo io te na granja 04)",
-    "id": "969e7342",
-    "created_at": "2026-08-15T16:50:44.245649+00:00"
   }
 ]
