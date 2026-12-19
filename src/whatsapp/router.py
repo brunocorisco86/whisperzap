@@ -116,6 +116,37 @@ async def restart_whatsapp_instance() -> Dict[str, Any]:
     }
 
 
+@router.post(
+    "/logout",
+    summary="Desconecta a sessão atual do WhatsApp para gerar novo QR Code",
+    status_code=status.HTTP_200_OK,
+)
+async def logout_whatsapp_instance() -> Dict[str, Any]:
+    """Executa logout da instância na Evolution API sem apagar contatos nem configurações."""
+    import httpx
+
+    api_url = settings.EVOLUTION_API_URL.rstrip("/")
+    target = f"{api_url}/instance/logout/{settings.EVOLUTION_INSTANCE}"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.delete(target, headers={"apikey": settings.EVOLUTION_API_KEY})
+        if resp.status_code in (200, 201, 404):
+            return {
+                "status": "success",
+                "instance": settings.EVOLUTION_INSTANCE,
+                "logged_out": True,
+                "http_code": resp.status_code,
+            }
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Evolution API retornou HTTP {resp.status_code}",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+
+
 @router.post("/prune-history")
 async def prune_whatsapp_history(days_to_keep: int = 2) -> Dict[str, Any]:
     """Expurga mensagens da Evolution API anteriores a D-2 (mantendo D-2 a D0) para reduzir overhead de contexto."""

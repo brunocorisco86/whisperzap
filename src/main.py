@@ -341,6 +341,12 @@ async def whatsapp_qr_page(request: Request):
         h1 {{ font-size: 24px; margin-bottom: 8px; color: #38bdf8; }}
         p {{ font-size: 15px; color: #94a3b8; line-height: 1.5; margin-bottom: 24px; }}
         .step {{ background: #0f172a; padding: 12px 16px; border-radius: 8px; font-size: 13px; color: #cbd5e1; margin-bottom: 20px; text-align: left; }}
+        .actions {{ display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }}
+        .btn {{ padding: 11px 16px; border-radius: 10px; border: 1px solid #334155; font-size: 14px; font-weight: 600; cursor: pointer; }}
+        .btn-refresh {{ background: #0284c7; border-color: #0284c7; color: #fff; }}
+        .btn-logout {{ background: transparent; border-color: #ef4444; color: #fca5a5; }}
+        .btn-logout:hover {{ background: rgba(239, 68, 68, 0.15); }}
+        .btn:disabled {{ opacity: 0.6; cursor: wait; }}
         .footer {{ font-size: 12px; color: #64748b; margin-top: 20px; }}
     </style>
 </head>
@@ -353,8 +359,34 @@ async def whatsapp_qr_page(request: Request):
             3. Toque em <b>Conectar Aparelho</b> e aponte a câmera
         </div>
         {img_tag}
+        <div class="actions">
+            <button class="btn btn-refresh" onclick="window.location.reload()">↻ Atualizar QR Code</button>
+            <button class="btn btn-logout" id="btn-logout-wa" onclick="logoutAndRefresh()">🔄 Desconectar e Gerar Novo QR Code</button>
+        </div>
+        <div id="wa-msg" style="margin-top:12px;font-size:13px;color:#cbd5e1;"></div>
         <div class="footer">Instância: hermes | Evolution API v2</div>
     </div>
+    <script>
+        async function logoutAndRefresh() {{
+            if (!confirm('Desconectar a sessão atual do WhatsApp para gerar um novo QR Code? Seus contatos e configurações NÃO serão apagados.')) return;
+            const btn = document.getElementById('btn-logout-wa');
+            const msg = document.getElementById('wa-msg');
+            btn.disabled = true;
+            msg.textContent = 'Desconectando sessão atual...';
+            const base = window.location.pathname.startsWith('/mnemosine') ? '/mnemosine' : '';
+            try {{
+                const res = await fetch(base + '/api/v1/whatsapp/logout', {{ method: 'POST' }});
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+                msg.textContent = '✅ Sessão encerrada! Gerando novo QR Code...';
+                setTimeout(() => window.location.reload(), 2000);
+            }} catch (err) {{
+                msg.style.color = '#f87171';
+                msg.textContent = '❌ Erro ao desconectar: ' + err.message;
+                btn.disabled = false;
+            }}
+        }}
+    </script>
 </body>
 </html>"""
     return HTMLResponse(content=html)
