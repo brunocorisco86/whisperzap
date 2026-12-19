@@ -2,14 +2,20 @@
  * Hermes Control Hub — Frontend Logic
  */
 
-// Interceptador transparente de fetch para suporte a sub-caminhos (/mnemosine)
+// Base path dinâmica e interceptador transparente de fetch para suporte ao subpath (/mnemosine)
+const API_BASE = window.location.pathname.startsWith('/mnemosine') ? '/mnemosine' : '';
+window.API_BASE = API_BASE;
+
 (function() {
   const originalFetch = window.fetch;
-  const basePath = window.location.pathname.startsWith('/mnemosine') ? '/mnemosine' : '';
-  if (basePath) {
+  if (API_BASE) {
     window.fetch = function(resource, init) {
-      if (typeof resource === 'string' && resource.startsWith('/api/')) {
-        resource = basePath + resource;
+      if (
+        typeof resource === 'string' &&
+        (resource.startsWith('/api/') || resource.startsWith('/ai/')) &&
+        !resource.startsWith(API_BASE + '/')
+      ) {
+        resource = API_BASE + resource;
       }
       return originalFetch(resource, init);
     };
@@ -838,7 +844,8 @@ async function loadGraphData() {
     const res = await fetch(`/api/v1/memory/graph/full?main_only=${mainOnly}&days_cutoff=${effectiveCutoff}`);
     if (res.ok) {
       graphRawData = await res.json();
-      if (document.getElementById('tab-graph').classList.contains('active')) {
+      const tabGraph = document.getElementById('tab-graph');
+      if (tabGraph && tabGraph.classList.contains('active')) {
         renderInteractiveGraph();
       }
     }
@@ -1214,26 +1221,28 @@ function renderContacts() {
               ${isFav ? `<span class="badge badge-owner" style="font-size: 0.68rem;">⭐ +10% Fav</span>` : ''}
               <span class="badge badge-vendor" style="font-size: 0.68rem;" title="Peso efetivo de prioridade">${weightPercent}% Peso</span>
               <span class="sentiment-badge ${latestSentInfo.class}" title="Sentimento mais recente">${latestSentInfo.emoji} ${latestSentInfo.label}</span>
-              
-              <!-- Toggle de Permissão para Gerar Tarefas -->
-              <label class="toggle-tasks-wrapper ${canGenTasks ? 'active' : ''}" title="Permitir que mensagens deste contato gerem tarefas acionáveis para você">
-                <span class="toggle-switch-ui">
-                  <input type="checkbox" ${canGenTasks ? 'checked' : ''} onchange="toggleContactTasks('${c.id || cleanPhone || c.name}')">
-                  <span class="toggle-switch-slider"></span>
-                </span>
-                <span class="toggle-tasks-label">${canGenTasks ? '⚡ Cria Tarefas' : '⚡ Tarefas OFF'}</span>
-              </label>
-
-              <!-- Toggle de Allowlist para Transcrição de Áudio (Gemini STT) -->
-              <label class="toggle-tasks-wrapper ${c.transcribe_audio ? 'active' : ''}" title="Allowlist: permitir transcrever áudios deste contato via Gemini e responder 🤖 _Transcrição_">
-                <span class="toggle-switch-ui">
-                  <input type="checkbox" ${c.transcribe_audio ? 'checked' : ''} onchange="toggleContactTranscribe('${c.id || cleanPhone || c.name}')">
-                  <span class="toggle-switch-slider"></span>
-                </span>
-                <span class="toggle-tasks-label">${c.transcribe_audio ? '🎙️ Transcreve Áudio' : '🎙️ Áudio OFF'}</span>
-              </label>
             </div>
           </div>
+        </div>
+
+        <div class="contact-toggles-row">
+          <!-- Toggle de Permissão para Gerar Tarefas -->
+          <label class="toggle-tasks-wrapper ${canGenTasks ? 'active' : ''}" title="Permitir que mensagens deste contato gerem tarefas acionáveis para você">
+            <span class="toggle-switch-ui">
+              <input type="checkbox" ${canGenTasks ? 'checked' : ''} onchange="toggleContactTasks('${c.id || cleanPhone || c.name}')">
+              <span class="toggle-switch-slider"></span>
+            </span>
+            <span class="toggle-tasks-label">${canGenTasks ? '⚡ Cria Tarefas' : '⚡ Tarefas OFF'}</span>
+          </label>
+
+          <!-- Toggle de Allowlist para Transcrição de Áudio (Gemini STT) -->
+          <label class="toggle-tasks-wrapper toggle-audio-wrapper ${c.transcribe_audio ? 'active' : ''}" title="Allowlist: permitir transcrever áudios deste contato via Gemini e responder 🤖 _Transcrição_">
+            <span class="toggle-switch-ui">
+              <input type="checkbox" ${c.transcribe_audio ? 'checked' : ''} onchange="toggleContactTranscribe('${c.id || cleanPhone || c.name}')">
+              <span class="toggle-switch-slider"></span>
+            </span>
+            <span class="toggle-tasks-label">${c.transcribe_audio ? '🎙️ Transcreve Áudio' : '🎙️ Áudio OFF'}</span>
+          </label>
         </div>
 
         <div class="contact-details">
@@ -3431,7 +3440,7 @@ async function playSubtaskAudio(audioRef) {
     if (res.ok) {
       const msg = await res.json();
       if (msg.audio_filename) {
-        const audio = new Audio(`/api/v1/transcriber/audio/${msg.audio_filename}`);
+        const audio = new Audio(`${API_BASE}/api/v1/transcriber/audio/${msg.audio_filename}`);
         audio.play();
         showToast(`Reproduzindo áudio original de ${msg.speaker || 'Gatilho'}...`);
         return;
@@ -4727,11 +4736,33 @@ async function loadAudioSettingsAndQuota() {
     }
     if (qRes.ok && summaryEl) {
       const q = await qRes.json();
-      summaryEl.innerHTML =
-        `<strong>Uso hoje:</strong> ${q.requests_today || 0} / ${q.max_rpd || 100} reqs ` +
-        `| <strong>Transcritos (mês):</strong> ${q.audios_transcribed || 0} ` +
-        `| <strong>Ignorados pelo filtro:</strong> ${q.audios_skipped_filter || 0} ` +
-        `| <strong>Tokens (mês):</strong> ${(q.total_tokens || 0).toLocaleString('pt-BR')}`;
+      const used = Number(q.requests_today || 0);
+      const maxRpd = Math.max(1, Number(q.max_rpd || 100));
+      const pct = Math.min(100, Math.round((used / maxRpd) * 100));
+      const barClass = pct >= 90 ? 'is-danger' : pct >= 70 ? 'is-warning' : '';
+      summaryEl.innerHTML = `
+        <div class="quota-kpi-grid">
+          <div class="quota-kpi-item">
+            <span class="quota-kpi-label">Uso hoje</span>
+            <span class="quota-kpi-value">${used} <small>/ ${maxRpd}</small></span>
+          </div>
+          <div class="quota-kpi-item">
+            <span class="quota-kpi-label">Transcritos (mês)</span>
+            <span class="quota-kpi-value">${q.audios_transcribed || 0}</span>
+          </div>
+          <div class="quota-kpi-item">
+            <span class="quota-kpi-label">Ignorados</span>
+            <span class="quota-kpi-value">${q.audios_skipped_filter || 0}</span>
+          </div>
+          <div class="quota-kpi-item">
+            <span class="quota-kpi-label">Tokens (mês)</span>
+            <span class="quota-kpi-value">${(q.total_tokens || 0).toLocaleString('pt-BR')}</span>
+          </div>
+        </div>
+        <div class="quota-progress-track" title="${pct}% da cota diária Free Tier utilizada">
+          <div class="quota-progress-bar ${barClass}" style="width: ${pct}%;"></div>
+        </div>
+      `;
     }
   } catch (err) {
     if (summaryEl) summaryEl.innerText = 'Erro ao carregar quota/configurações: ' + err.message;
@@ -4746,6 +4777,10 @@ async function saveAudioSettings() {
     max_rpd: parseInt(document.getElementById('audio-max-rpd').value, 10),
     reply_on_whatsapp: !!document.getElementById('audio-reply-whatsapp').checked,
   };
+  if (msgEl) {
+    msgEl.className = 'sec-feedback-msg';
+    msgEl.style.display = 'none';
+  }
   try {
     const res = await fetch('/api/v1/audit/audio-settings', {
       method: 'PUT',
@@ -4755,7 +4790,7 @@ async function saveAudioSettings() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (msgEl) {
       msgEl.innerText = '✅ Regras salvas e aplicadas em tempo real (sem restart).';
-      msgEl.style.color = '#4ade80';
+      msgEl.classList.add('is-success');
       msgEl.style.display = 'block';
     }
     showToast('✅ Regras de transcrição atualizadas!');
@@ -4763,7 +4798,7 @@ async function saveAudioSettings() {
   } catch (err) {
     if (msgEl) {
       msgEl.innerText = '❌ Erro ao salvar: ' + err.message;
-      msgEl.style.color = '#f87171';
+      msgEl.classList.add('is-error');
       msgEl.style.display = 'block';
     }
   }
@@ -5086,10 +5121,9 @@ async function openContactAttachmentsModal(contactId, contactName) {
   const bodyEl = document.getElementById('att-modal-body');
   if (!modal || !bodyEl) return;
 
-  const basePath = window.location.pathname.startsWith('/mnemosine') ? '/mnemosine' : '';
   if (titleEl) titleEl.textContent = `📎 Documentos de ${contactName || contactId}`;
   bodyEl.innerHTML = '<p class="text-muted">Carregando documentos salvos...</p>';
-  modal.style.display = 'flex';
+  modal.classList.add('active');
 
   try {
     const res = await fetch(`/api/v1/contacts/${encodeURIComponent(contactId)}/attachments`);
@@ -5102,7 +5136,7 @@ async function openContactAttachmentsModal(contactId, contactName) {
     bodyEl.innerHTML = items.map(att => {
       const kb = Math.max(1, Math.round((att.file_size || 0) / 1024));
       const dt = att.created_at ? new Date(att.created_at).toLocaleString('pt-BR') : '';
-      const dlUrl = `${basePath}/api/v1/contacts/attachments/${encodeURIComponent(att.id)}/download`;
+      const dlUrl = `${API_BASE}/api/v1/contacts/attachments/${encodeURIComponent(att.id)}/download`;
       return `
         <div style="border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 0.85rem; margin-bottom: 0.75rem; background: rgba(255,255,255,0.02);">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
@@ -5126,7 +5160,7 @@ async function openContactAttachmentsModal(contactId, contactName) {
 
 function closeContactAttachmentsModal() {
   const modal = document.getElementById('modal-contact-attachments');
-  if (modal) modal.style.display = 'none';
+  if (modal) modal.classList.remove('active');
 }
 
 async function deleteContactAttachment(attId, contactId, contactName) {

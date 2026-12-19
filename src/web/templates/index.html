@@ -7,12 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css">
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <!-- Vis.js Network for Interactive Graph -->
-  <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
-  <!-- Chart.js for Analytics Dashboard -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="/mnemosine/static/css/style.css">
+  <link rel="icon" type="image/svg+xml" href="/mnemosine/static/favicon.svg">
 </head>
 <body>
 
@@ -20,7 +16,7 @@
   <div id="auth-overlay" class="auth-overlay" style="display: none;">
     <div class="auth-card">
       <div class="auth-image-frame">
-        <img src="/static/images/mnemosine.jpg" alt="Mnemosine — Titã da Memória" class="auth-mnemosine-img">
+        <img src="/mnemosine/static/images/mnemosine.jpg" alt="Mnemosine — Titã da Memória" class="auth-mnemosine-img">
       </div>
       <h2 class="auth-title">MNEMOSINE</h2>
       <div class="auth-greek-tagline">“Never Forget”</div>
@@ -47,7 +43,7 @@
   <!-- Collapsible Icon Sidebar -->
   <aside class="app-sidebar" id="app-sidebar">
     <div class="sidebar-header">
-      <img src="/static/favicon.svg" alt="Mnemosine Icon" class="sidebar-logo">
+      <img src="/mnemosine/static/favicon.svg" alt="Mnemosine Icon" class="sidebar-logo">
       <div class="sidebar-brand-text">
         <span class="mnemosine-brand">MNEMOSINE</span>
       </div>
@@ -403,7 +399,7 @@
               <a href="/mnemosine/api/v1/memory/health" target="_blank" class="btn btn-secondary btn-sm env-btn">
                 🩺 Health Check DB
               </a>
-              <a href="/health" target="_blank" class="btn btn-secondary btn-sm env-btn">
+              <a href="/mnemosine/health" target="_blank" class="btn btn-secondary btn-sm env-btn">
                 💚 API Health
               </a>
             </div>
@@ -930,7 +926,7 @@
       </div>
 
       <!-- Navigation Tabs do Modal -->
-      <div class="security-modal-tabs" style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.5rem;">
+      <div class="security-modal-tabs">
         <button type="button" class="btn btn-sm btn-secondary active" id="tab-btn-sec-pwd" onclick="window.switchSecurityTab('pwd')">
           🔑 Senha Mestra
         </button>
@@ -993,28 +989,32 @@
 
       <!-- Tab Content: Transcrição & Quota Gemini (Free Tier) -->
       <div id="sec-tab-content-audio" style="display: none;">
-        <div id="gemini-quota-summary" style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem; padding: 0.75rem; border: 1px solid var(--border-subtle); border-radius: 8px; background: rgba(255,255,255,0.02);">
+        <div id="gemini-quota-summary" class="quota-summary-card">
           Carregando uso e quota do Gemini...
         </div>
         <form id="form-audio-settings" onsubmit="event.preventDefault(); window.saveAudioSettings();">
-          <div class="form-group" style="margin-bottom: 0.85rem;">
-            <label for="audio-min-seconds" style="font-size: 0.8rem; color: var(--text-muted);">Duração mínima do áudio (segundos) — uniforme para todos os contatos</label>
-            <input type="number" id="audio-min-seconds" class="form-control" min="0" max="120" value="5" required>
+          <div class="audio-settings-grid">
+            <div class="form-group">
+              <label for="audio-min-seconds">Duração mínima (seg)</label>
+              <input type="number" id="audio-min-seconds" class="form-control" min="0" max="120" value="5" required>
+              <small class="field-hint">Uniforme para todos os contatos</small>
+            </div>
+            <div class="form-group">
+              <label for="audio-max-seconds">Duração máxima (seg)</label>
+              <input type="number" id="audio-max-seconds" class="form-control" min="30" max="3600" value="600" required>
+              <small class="field-hint">Proteção contra áudios longos</small>
+            </div>
           </div>
-          <div class="form-group" style="margin-bottom: 0.85rem;">
-            <label for="audio-max-seconds" style="font-size: 0.8rem; color: var(--text-muted);">Duração máxima do áudio (segundos)</label>
-            <input type="number" id="audio-max-seconds" class="form-control" min="30" max="3600" value="600" required>
-          </div>
-          <div class="form-group" style="margin-bottom: 0.85rem;">
-            <label for="audio-max-rpd" style="font-size: 0.8rem; color: var(--text-muted);">Limite diário Free Tier (requisições/dia)</label>
+          <div class="form-group">
+            <label for="audio-max-rpd">Limite diário Free Tier (requisições/dia)</label>
             <input type="number" id="audio-max-rpd" class="form-control" min="1" max="1000" value="100" required>
           </div>
-          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; margin-bottom: 1rem; cursor: pointer;">
+          <label class="sec-checkbox-row">
             <input type="checkbox" id="audio-reply-whatsapp" checked>
-            Responder transcrição na conversa via Evolution (<code>🤖 _Transcrição_</code>)
+            <span>Responder transcrição na conversa via Evolution (<code>🤖 _Transcrição_</code>)</span>
           </label>
-          <div id="audio-settings-msg" style="display: none; margin-bottom: 0.75rem; font-size: 0.82rem;"></div>
-          <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+          <div id="audio-settings-msg" class="sec-feedback-msg" style="display: none;"></div>
+          <div class="modal-footer">
             <button type="button" class="btn btn-secondary" onclick="window.closeAdminSecurityModal()">Fechar</button>
             <button type="submit" class="btn btn-primary" id="btn-save-audio-settings">💾 Salvar Regras</button>
           </div>
@@ -1024,16 +1024,16 @@
   </div>
 
   <!-- Modal: Banco de Anexos por Persona (Clio) -->
-  <div class="modal-backdrop" id="modal-contact-attachments" style="display: none;">
-    <div class="modal-dialog" style="max-width: 680px;">
+  <div class="modal-overlay" id="modal-contact-attachments">
+    <div class="modal-card" style="max-width: 680px;">
       <div class="modal-header">
         <h3 id="att-modal-title">📎 Documentos & Anexos</h3>
-        <button type="button" class="btn-close" onclick="window.closeContactAttachmentsModal()">×</button>
+        <button type="button" class="modal-close" onclick="window.closeContactAttachmentsModal()">&times;</button>
       </div>
       <div class="modal-body" id="att-modal-body" style="max-height: 60vh; overflow-y: auto;">
         <p class="text-muted">Carregando documentos...</p>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: flex-end; margin-top: 1rem;">
+      <div class="modal-footer" style="margin-top: 1rem;">
         <button type="button" class="btn btn-secondary" onclick="window.closeContactAttachmentsModal()">Fechar</button>
       </div>
     </div>
@@ -1042,7 +1042,10 @@
   <!-- Footer Executivo -->
   <footer style="margin-top: 3rem; margin-bottom: 2rem; padding: 1.5rem 0; border-top: 1px solid var(--border-subtle); text-align: center; color: var(--text-muted); font-size: 0.82rem;">
     <div><strong style="font-family: var(--font-display); letter-spacing: 0.05em; color: var(--text-secondary);"><span class="mnemosine-brand">MNEMOSINE</span></strong> • Titã da Memória & As 9 Musas • Voice Intelligence Engine</div>
-    <div style="margin-top: 0.35rem; font-size: 0.75rem; color: var(--text-muted);">Proprietário & Arquiteto: <strong style="color: #fef08a;">Bruno Conter</strong> • Homelab & Gestão Estratégica</div>
+    <div style="margin-top: 0.35rem; font-size: 0.75rem; color: var(--text-muted);">
+      Proprietário & Arquiteto: <strong style="color: #fef08a;">Bruno Conter</strong> • Homelab & Gestão Estratégica •
+      <a href="/mnemosine/health" target="_blank" style="color: var(--text-secondary); text-decoration: none;">💚 Status da API</a>
+    </div>
   </footer>
 
   <!-- Toast Notification -->
@@ -1051,6 +1054,6 @@
     <span class="toast-message" id="toast-message">Ação realizada com sucesso</span>
   </div>
 
-  <script src="/static/js/app.js"></script>
+  <script src="/mnemosine/static/js/app.js"></script>
 </body>
 </html>
