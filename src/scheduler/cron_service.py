@@ -103,7 +103,7 @@ async def _background_scheduler_loop():
                     except Exception as e:
                         logger.error(f"❌ [Cron 03:30] Erro ao podar Calíope/webhook_keys: {e}")
 
-            # 2. Watchdog do Socket WhatsApp (Evolution API) a cada 5 minutos
+            # 2. Watchdog do Socket WhatsApp + Staleness/Fila Evolution API a cada 5 minutos
             if minute % 5 == 0:
                 key = f"wa_watchdog_{today_str}_{hour}_{minute}"
                 if _last_executed_hour.get("wa_watchdog") != key:
@@ -118,6 +118,38 @@ async def _background_scheduler_loop():
                                 details=f"Socket da Evolution API instável: {health}",
                                 level="WARNING",
                             )
+
+                        # Checa atraso da fila (última mensagem recebida na Evolution API)
+                        import time as _time
+                        from sqlalchemy import create_engine, text as _sql_text
+                        from src.whatsapp.evolution_pruner import evolution_history_pruner
+
+                        eng = create_engine(evolution_history_pruner.get_evolution_db_url())
+                        try:
+                            with eng.connect() as conn:
+                                latest_ts = conn.execute(
+                                    _sql_text('SELECT max("messageTimestamp") FROM evolution_api."Message"')
+                                ).scalar()
+                        finally:
+                            eng.dispose()
+
+                        if latest_ts:
+                            age_s = int(max(0, _time.time() - float(latest_ts)))
+                            logger.info(f"🩺 [Watchdog Evolution] state={health.get('state')} | última msg há {age_s}s.")
+                            if age_s > 7200:
+                                alert_bucket = f"stale_{today_str}_{hour // 2}"
+                                if _last_executed_hour.get("wa_stale_alert") != alert_bucket:
+                                    _last_executed_hour["wa_stale_alert"] = alert_bucket
+                                    logger.warning(f"⚠️ [Watchdog Evolution] Fila/sessão sem mensagens novas há {age_s // 60} min.")
+                                    from src.notifications import ntfy_service
+                                    await ntfy_service.notify_system_event(
+                                        title="WhatsApp Watchdog: sessão sem sincronia",
+                                        details=(
+                                            f"Última mensagem na Evolution API há {age_s // 60} min. "
+                                            "Se o problema persistir, use 'Desconectar e Gerar Novo QR Code' em /mnemosine/whatsapp-qr."
+                                        ),
+                                        level="WARNING",
+                                    )
                     except Exception as e:
                         logger.debug(f"Aviso no watchdog do WhatsApp Evolution API: {e}")
 

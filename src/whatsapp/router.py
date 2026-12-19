@@ -42,8 +42,10 @@ async def evolution_webhook(
         return {"status": "ignored", "reason": "unhandled_event_or_invalid_payload"}
 
     logger.info(
-        f"📨 Webhook recebido: key_id={info['key_id']}, from_me={info.get('from_me')}, "
-        f"self_memo={info.get('is_self_memo')}, has_audio={info.get('has_audio')}, "
+        f"📨 Webhook recebido: key_id={info['key_id']}, phone={info.get('phone_number')}, "
+        f"lid_resolved={info.get('lid_resolved')}, age={info.get('age_s')}s, "
+        f"from_me={info.get('from_me')}, self_memo={info.get('is_self_memo')}, "
+        f"has_audio={info.get('has_audio')}, audio_s={info.get('audio_seconds', 0)}, "
         f"has_pdf={info.get('has_pdf')}, pdf_name='{info.get('pdf_filename')}', "
         f"text='{info.get('text')[:60]}'"
     )

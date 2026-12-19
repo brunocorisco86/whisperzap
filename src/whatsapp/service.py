@@ -614,12 +614,14 @@ class WhatsAppService:
         # Extrai timestamp real da mensagem e converte para datetime UTC
         raw_ts = data.get("messageTimestamp") or payload.get("messageTimestamp") or 0
         msg_dt = None
+        age_s = None
         try:
             msg_ts = float(raw_ts)
             if msg_ts > 1000000000000:
                 msg_ts = msg_ts / 1000.0
             if msg_ts > 0:
                 msg_dt = datetime.fromtimestamp(msg_ts, tz=timezone.utc)
+                age_s = int(max(0, time.time() - msg_ts))
 
             # Somente mensagens recentes (janela de 5 min) — backlog antigo é descartado
             time_limit = 300.0
@@ -650,6 +652,9 @@ class WhatsAppService:
         return {
             "key_id": key_id,
             "remote_jid": remote_jid,
+            "raw_remote_jid": raw_remote_jid,
+            "lid_resolved": bool("@lid" in raw_remote_jid and "@s.whatsapp.net" in remote_jid_alt),
+            "age_s": age_s,
             "phone_number": owner_clean if is_self_memo else raw_number,
             "from_me": from_me,
             "push_name": push_name,
@@ -757,7 +762,10 @@ class WhatsAppService:
             if info["has_audio"]:
                 # Ignora backlog antigo: somente mensagens novas a partir de agora
                 if is_historic:
-                    logger.info(f"⏭️ Áudio antigo/backlog ignorado (key_id={info.get('key_id')}, push_name={info.get('push_name')}).")
+                    logger.info(
+                        f"⏭️ Áudio antigo/backlog ignorado (key_id={info.get('key_id')}, "
+                        f"phone={info.get('phone_number')}, age={info.get('age_s')}s, push_name={info.get('push_name')})."
+                    )
                     return {"status": "ignored", "reason": "historic_message"}
 
                 logger.info(f"🎙️ Processando áudio WhatsApp de {info['push_name']} [Self-Memo: {is_self_memo}, Histórico: {is_historic}]...")
