@@ -615,8 +615,8 @@ class WhatsAppService:
             if msg_ts > 0:
                 msg_dt = datetime.fromtimestamp(msg_ts, tz=timezone.utc)
 
-            # Para áudios e documentos encaminhados, tolerância de até 24h
-            time_limit = 86400.0 if (has_audio or has_document) else 120.0
+            # Somente mensagens recentes (janela de 5 min) — backlog antigo é descartado
+            time_limit = 300.0
             is_historic = bool(msg_ts > 0 and (time.time() - msg_ts > time_limit))
         except Exception:
             is_historic = False
@@ -749,6 +749,11 @@ class WhatsAppService:
 
             # ===================== FLUXO DE ÁUDIO =====================
             if info["has_audio"]:
+                # Ignora backlog antigo: somente mensagens novas a partir de agora
+                if is_historic:
+                    logger.info(f"⏭️ Áudio antigo/backlog ignorado (key_id={info.get('key_id')}, push_name={info.get('push_name')}).")
+                    return {"status": "ignored", "reason": "historic_message"}
+
                 logger.info(f"🎙️ Processando áudio WhatsApp de {info['push_name']} [Self-Memo: {is_self_memo}, Histórico: {is_historic}]...")
 
                 from src.web.audio_settings import get_audio_settings, is_trivial_transcription
