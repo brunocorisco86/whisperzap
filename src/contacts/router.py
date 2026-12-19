@@ -98,6 +98,8 @@ async def update_contact(contact_id: str, payload: ContactUpdate, db: Session = 
         rec.is_favorite = payload.is_favorite
     if payload.can_generate_tasks is not None:
         rec.can_generate_tasks = payload.can_generate_tasks
+    if payload.transcribe_audio is not None:
+        rec.transcribe_audio = payload.transcribe_audio
     if payload.custom_weight is not None:
         rec.custom_weight = payload.custom_weight
     if payload.notes is not None:
@@ -135,6 +137,15 @@ async def toggle_tasks(contact_id: str, db: Session = Depends(get_db)):
     """Alterna se o contato pode gerar tarefas acionáveis no sistema."""
     try:
         return contact_service.toggle_can_generate_tasks(contact_id=contact_id, db=db)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.patch("/{contact_id}/toggle-transcribe", response_model=ContactResponse)
+async def toggle_transcribe(contact_id: str, db: Session = Depends(get_db)):
+    """Alterna se os áudios deste contato podem ser transcritos e respondidos (allowlist estrita)."""
+    try:
+        return contact_service.toggle_transcribe_audio(contact_id=contact_id, db=db)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 

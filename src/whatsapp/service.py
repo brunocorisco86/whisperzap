@@ -321,6 +321,47 @@ class WhatsAppService:
 
         return False
 
+    async def send_transcription_reply(self, remote_jid: str, text: str, contact_allowed: bool = False) -> bool:
+        """Responde com a transcrição na conversa do áudio SOMENTE se o contato estiver na allowlist."""
+        if not contact_allowed:
+            logger.error("🚨 [BLOQUEIO ALLOWLIST] Tentativa de resposta de transcrição para contato não autorizado cancelada.")
+            return False
+        if not text or not text.strip():
+            return False
+
+        target_number = sanitize_phone_number(remote_jid)
+        if not target_number:
+            return False
+
+        formatted = f"🤖 _Transcrição_\n\n{text.strip()}"
+        headers = {
+            "apikey": self.api_key,
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "number": target_number,
+            "text": formatted,
+        }
+        target_url = f"{self.api_url}/message/sendText/{self.instance}"
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(target_url, json=payload, headers=headers)
+                if resp.status_code in (200, 201):
+                    logger.info(f"✅ Transcrição enviada na conversa autorizada ({target_number}).")
+                    try:
+                        sent_key_id = resp.json().get("key", {}).get("id")
+                        if sent_key_id:
+                            with self._keys_lock:
+                                self._sent_bot_keys[sent_key_id] = time.time()
+                    except Exception:
+                        pass
+                    return True
+                logger.error(f"Erro ao enviar transcrição via Evolution ({resp.status_code}): {resp.text[:200]}")
+        except Exception as exc:
+            logger.error(f"Exceção ao enviar transcrição via Evolution ({target_number}): {exc}")
+        return False
+
     async def send_presence(self, number: str, presence: str = "composing", delay: int = 1200) -> bool:
         """Envia status de presença (ex: 'composing' para 'digitando...') para dar feedback imediato ao usuário."""
         clean_number = sanitize_phone_number(number) or sanitize_phone_number(settings.USER_PHONE_NUMBER)
@@ -594,6 +635,12 @@ class WhatsAppService:
         )
         is_self_memo = bool(is_chat_with_self)
 
+        audio_obj = msg_obj.get("audioMessage") or {}
+        try:
+            audio_seconds = int(audio_obj.get("seconds") or 0)
+        except (TypeError, ValueError):
+            audio_seconds = 0
+
         return {
             "key_id": key_id,
             "remote_jid": remote_jid,
@@ -602,6 +649,7 @@ class WhatsAppService:
             "push_name": push_name,
             "is_group": is_group,
             "has_audio": has_audio,
+            "audio_seconds": audio_seconds,
             "has_pdf": has_pdf,
             "has_document": has_document,
             "has_image": has_image,
@@ -703,6 +751,56 @@ class WhatsAppService:
             if info["has_audio"]:
                 logger.info(f"🎙️ Processando áudio WhatsApp de {info['push_name']} [Self-Memo: {is_self_memo}, Histórico: {is_historic}]...")
 
+                from src.web.audio_settings import get_audio_settings, is_trivial_transcription
+                dyn_audio_cfg = get_audio_settings(db=db)
+
+                # 1. ALLOWLIST ESTRITA por contato: só transcreve quem foi explicitamente habilitado
+                contact_allowed = bool(auto_contact is not None and getattr(auto_contact, "transcribe_audio", False))
+                if not contact_allowed:
+                    try:
+                        from src.ai_gateway.gemini_usage import gemini_usage_tracker
+                        gemini_usage_tracker.record_skipped_audio(reason="filter")
+                    except Exception:
+                        pass
+                    logger.info(f"⏭️ Áudio ignorado: contato '{info['push_name']}' não está na allowlist (transcribe_audio=False).")
+                    return {"status": "ignored", "reason": "contact_audio_disabled"}
+
+                use_gemini = (
+                    getattr(settings, "TRANSCRIBER_ENGINE", "gemini") == "gemini"
+                    and bool(settings.GEMINI_API_KEY)
+                    and not str(settings.GEMINI_API_KEY).startswith("sua_chave")
+                )
+
+                # 2. Filtro zero-CPU / zero-rede ANTES de baixar base64 (uniforme — sem diferença para família)
+                audio_seconds = int(info.get("audio_seconds") or 0)
+                min_s = int(dyn_audio_cfg.get("min_seconds", 5))
+                max_s = int(dyn_audio_cfg.get("max_seconds", 600))
+
+                if audio_seconds > 0 and min_s > 0 and audio_seconds < min_s:
+                    try:
+                        from src.ai_gateway.gemini_usage import gemini_usage_tracker
+                        gemini_usage_tracker.record_skipped_audio(reason="filter")
+                    except Exception:
+                        pass
+                    logger.info(f"⏭️ Áudio trivial ignorado antes do download ({audio_seconds}s < {min_s}s).")
+                    return {"status": "ignored", "reason": "audio_too_short"}
+
+                if audio_seconds > 0 and max_s > 0 and audio_seconds > max_s:
+                    try:
+                        from src.ai_gateway.gemini_usage import gemini_usage_tracker
+                        gemini_usage_tracker.record_skipped_audio(reason="filter")
+                    except Exception:
+                        pass
+                    logger.info(f"⏭️ Áudio muito longo ignorado antes do download ({audio_seconds}s > {max_s}s).")
+                    return {"status": "ignored", "reason": "audio_too_long"}
+
+                if use_gemini:
+                    from src.ai_gateway.gemini_usage import gemini_usage_tracker
+                    if not gemini_usage_tracker.is_within_budget():
+                        gemini_usage_tracker.record_skipped_audio(reason="budget")
+                        logger.warning("⚠️ [Gemini Free Tier Guard] Limite diário/mensal atingido; áudio não baixado nem enviado.")
+                        return {"status": "ignored", "reason": "gemini_budget_exceeded"}
+
                 base64_str = info.get("direct_base64") or await self.get_media_base64(
                     message_id=info["key_id"],
                     remote_jid=info["remote_jid"],
@@ -721,27 +819,56 @@ class WhatsAppService:
                     logger.error(f"Erro ao decodificar base64 do áudio: {e}")
                     return {"status": "error", "reason": "base64_decode_error"}
 
-                with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as tmp:
-                    tmp_path = tmp.name
-                    tmp.write(audio_bytes)
+                # Fallback de filtro caso o webhook não tenha informado `audioMessage.seconds`
+                min_audio_bytes = int(dyn_audio_cfg.get("min_bytes", 8192))
+                if audio_seconds == 0 and min_audio_bytes > 0 and len(audio_bytes) < min_audio_bytes:
+                    try:
+                        from src.ai_gateway.gemini_usage import gemini_usage_tracker
+                        gemini_usage_tracker.record_skipped_audio(reason="filter")
+                    except Exception:
+                        pass
+                    logger.info(f"⏭️ Áudio curto/irrelevante ignorado ({len(audio_bytes)} bytes < {min_audio_bytes}).")
+                    return {"status": "ignored", "reason": "audio_too_short"}
 
-                try:
-                    # 1. Transcrição Whisper com priming e prosódia
-                    raw_text_audio, lang, prob, duration, segments, prosody = await whisper_service.transcribe_audio(
-                        audio_path_or_file=tmp_path,
-                        language="pt",
-                        speaker=speaker_label,
-                    )
-                finally:
-                    if os.path.exists(tmp_path):
-                        try:
-                            os.remove(tmp_path)
-                        except Exception:
-                            pass
+                raw_text_audio = ""
+                duration = float(audio_seconds)
+                model_used = getattr(whisper_service, "model_name", settings.WHISPER_MODEL)
+
+                if use_gemini:
+                    from src.ai_gateway.providers.gemini import GeminiProvider
+
+                    vocab_hint = None
+                    try:
+                        from src.dictionary.service import dictionary_service
+                        vocab_hint = ", ".join(t.term for t in dictionary_service.list_terms()[:20] if t.term)
+                    except Exception:
+                        pass
+
+                    gemini_model = getattr(settings, "GEMINI_AUDIO_MODEL", "auto")
+                    provider = GeminiProvider(api_key=settings.GEMINI_API_KEY, model_name=gemini_model)
+                    try:
+                        raw_text_audio = await provider.transcribe_audio_base64(
+                            data_base64=base64_str,
+                            mime_type="audio/ogg",
+                            vocabulary_hint=vocab_hint,
+                            model_name=gemini_model,
+                        )
+                        model_used = getattr(provider, "last_transcribed_model", gemini_model)
+                    except Exception as gem_err:
+                        logger.error(f"Falha ao transcrever áudio via Gemini ({gemini_model}): {gem_err}")
+                        return {"status": "error", "reason": "gemini_transcription_failed"}
+                else:
+                    logger.error("GEMINI_API_KEY não configurada e faster-whisper foi removido.")
+                    return {"status": "error", "reason": "gemini_not_configured"}
 
                 if not raw_text_audio or not raw_text_audio.strip():
                     logger.warning("Áudio sem fala identificável.")
                     return {"status": "processed", "type": "audio", "text": "", "reason": "empty_transcription"}
+
+                # Filtro pós-transcrição resiliente: barra 'bom dia', 'oi bruno', etc.
+                if is_trivial_transcription(raw_text_audio.strip()):
+                    logger.info(f"⏭️ Transcrição trivial descartada sem persistir/responder: '{raw_text_audio.strip()[:40]}'")
+                    return {"status": "ignored", "type": "audio", "reason": "trivial_transcription"}
 
                 # 2. Correções léxicas com Polímnia (0 tokens) + Síntese estruturada para áudios compridos
                 from src.dictionary.service import dictionary_service
@@ -825,7 +952,7 @@ class WhatsAppService:
                                 contact_phone=contact_phone,
                                 duration_s=float(duration or 0.0),
                                 raw_text=raw_text_audio,
-                                model_name=getattr(whisper_service, "model_name", settings.WHISPER_MODEL),
+                                model_name=model_used,
                             )
                         else:
                             await ntfy_service.notify_audio_processed(
@@ -837,15 +964,18 @@ class WhatsAppService:
                                 contact_role=getattr(contact_rec, "role", None),
                                 duration_s=float(duration or 0.0),
                                 intent=saved_msg.intent,
-                                model_name=getattr(whisper_service, "model_name", settings.WHISPER_MODEL),
+                                model_name=model_used,
                                 message_id=saved_msg.id,
                             )
                     except Exception as ntfy_err:
                         logger.warning(f"⚠️ Erro ao despachar notificação de áudio via Telegram/ntfy: {ntfy_err}")
 
-                    if getattr(settings, "NOTIFY_VIA_WHATSAPP", False):
-                        header = "🎙️ *Nota Pessoal Gravada:*" if is_self_memo else f"🎙️ *Áudio Recebido de:* {info.get('push_name') or 'Contato'}"
-                        await self.send_text_message(number=settings.USER_PHONE_NUMBER, text=f"{header}\n\n{notif_body}")
+                    if dyn_audio_cfg.get("reply_on_whatsapp", True):
+                        await self.send_transcription_reply(
+                            remote_jid=info["remote_jid"],
+                            text=revised_text,
+                            contact_allowed=contact_allowed,
+                        )
                 else:
                     logger.info("🎧 Áudio histórico arquivado silenciosamente em Calíope.")
 

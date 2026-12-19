@@ -198,11 +198,69 @@ class GeminiProvider(BaseLLMProvider):
                 response.raise_for_status()
 
             data = response.json()
+            usage_meta = data.get("usageMetadata") or {}
+            try:
+                from src.ai_gateway.gemini_usage import gemini_usage_tracker
+                gemini_usage_tracker.record_usage(
+                    model=target_model,
+                    usage_metadata=usage_meta,
+                    is_audio=mime_type.startswith("audio/"),
+                )
+            except Exception as track_exc:
+                logger.debug(f"Aviso ao registrar telemetria Gemini: {track_exc}")
             try:
                 return data["candidates"][0]["content"]["parts"][0]["text"].strip()
             except (KeyError, IndexError) as exc:
                 logger.error(f"Formato inesperado na resposta do Gemini: {data}")
                 raise ValueError("Resposta vazia ou inválida retornada pelo Gemini.") from exc
+
+    async def transcribe_audio_base64(
+        self,
+        data_base64: str,
+        mime_type: str = "audio/ogg",
+        vocabulary_hint: str | None = None,
+        model_name: str | None = None,
+    ) -> str:
+        """Transcreve áudio em base64 via Google AI Studio com seleção dinâmica e baixa pegada de tokens."""
+        from src.ai_gateway.model_registry import model_registry
+
+        prompt = "Transcreva fielmente em pt-BR. Retorne apenas o texto falado."
+        if vocabulary_hint and vocabulary_hint.strip():
+            prompt += f" Termos: {vocabulary_hint.strip()[:300]}."
+        system_instruction = "Transcritor pt-BR. Saída: somente a transcrição exata."
+
+        requested = (model_name or self.model_name or "auto").strip()
+        if requested.lower() == "auto":
+            candidates = await model_registry.resolve_audio_transcription_candidates(api_key=self.api_key)
+        else:
+            candidates = [requested] + [
+                m for m in model_registry._DEFAULT_AUDIO_FALLBACK_CHAIN if m != requested
+            ]
+
+        last_err: Exception | None = None
+        for candidate in candidates[:4]:
+            try:
+                text = await self.generate_from_inline_data(
+                    data_base64=data_base64,
+                    mime_type=mime_type,
+                    prompt=prompt,
+                    system_instruction=system_instruction,
+                    temperature=0.0,
+                    model_name=candidate,
+                    timeout=60.0,
+                )
+                self.last_transcribed_model = candidate
+                model_registry.circuit_breaker.report_success(candidate)
+                return text
+            except Exception as exc:
+                last_err = exc
+                status_code = getattr(getattr(exc, "response", None), "status_code", 500)
+                model_registry.circuit_breaker.report_failure(candidate, status_code=status_code)
+                logger.warning(f"⚠️ [Gemini STT] Modelo '{candidate}' falhou ({status_code}); tentando próximo fallback...")
+
+        if last_err:
+            raise last_err
+        raise RuntimeError("Nenhum modelo Gemini disponível para transcrição de áudio.")
 
     async def generate_embedding(self, text: str) -> list[float]:
         """Gera embedding vetorial usando a API do Gemini (gemini-embedding-001 ou fallback)."""

@@ -85,6 +85,7 @@ def record_to_response(
         custom_weight=rec.custom_weight,
         is_favorite=bool(rec.is_favorite),
         can_generate_tasks=bool(getattr(rec, "can_generate_tasks", False)),
+        transcribe_audio=bool(getattr(rec, "transcribe_audio", False)),
         notes=rec.notes,
         effective_weight=calculate_effective_weight(rec),
         latest_sentiment=latest_sentiment,
@@ -693,6 +694,8 @@ class ContactService:
                     existing.is_favorite = data.is_favorite
                 if data.can_generate_tasks is not None:
                     existing.can_generate_tasks = data.can_generate_tasks
+                if data.transcribe_audio is not None:
+                    existing.transcribe_audio = data.transcribe_audio
                 if data.avatar_url is not None:
                     existing.avatar_url = data.avatar_url
                 if data.custom_weight is not None:
@@ -721,6 +724,7 @@ class ContactService:
                     custom_weight=data.custom_weight,
                     is_favorite=bool(data.is_favorite),
                     can_generate_tasks=bool(data.can_generate_tasks),
+                    transcribe_audio=bool(getattr(data, "transcribe_audio", False)),
                     notes=data.notes,
                     last_interaction_at=data.last_interaction_at,
                     created_at=datetime.now(timezone.utc),
@@ -798,6 +802,37 @@ class ContactService:
             db.commit()
             db.refresh(rec)
             self._sync_contact_to_graph(rec)
+            invalidate_contacts_cache()
+            return record_to_response(rec)
+        finally:
+            if should_close:
+                db.close()
+
+    def toggle_transcribe_audio(
+        self, contact_id: str, transcribe_audio: Optional[bool] = None, db: Session | None = None
+    ) -> ContactResponse:
+        """Alterna ou define se áudios deste contato são transcritos e respondidos (allowlist)."""
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+        try:
+            rec = db.query(ContactRecord).filter(
+                (ContactRecord.id == contact_id)
+                | (ContactRecord.name == contact_id)
+                | (ContactRecord.phone_number == contact_id)
+            ).first()
+            if not rec:
+                raise ValueError(f"Contato '{contact_id}' não encontrado.")
+
+            if transcribe_audio is not None:
+                rec.transcribe_audio = bool(transcribe_audio)
+            else:
+                rec.transcribe_audio = not bool(getattr(rec, "transcribe_audio", False))
+
+            rec.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            db.refresh(rec)
             invalidate_contacts_cache()
             return record_to_response(rec)
         finally:

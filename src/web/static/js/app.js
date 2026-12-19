@@ -1223,6 +1223,15 @@ function renderContacts() {
                 </span>
                 <span class="toggle-tasks-label">${canGenTasks ? '⚡ Cria Tarefas' : '⚡ Tarefas OFF'}</span>
               </label>
+
+              <!-- Toggle de Allowlist para Transcrição de Áudio (Gemini STT) -->
+              <label class="toggle-tasks-wrapper ${c.transcribe_audio ? 'active' : ''}" title="Allowlist: permitir transcrever áudios deste contato via Gemini e responder 🤖 _Transcrição_">
+                <span class="toggle-switch-ui">
+                  <input type="checkbox" ${c.transcribe_audio ? 'checked' : ''} onchange="toggleContactTranscribe('${c.id || cleanPhone || c.name}')">
+                  <span class="toggle-switch-slider"></span>
+                </span>
+                <span class="toggle-tasks-label">${c.transcribe_audio ? '🎙️ Transcreve Áudio' : '🎙️ Áudio OFF'}</span>
+              </label>
             </div>
           </div>
         </div>
@@ -1302,6 +1311,23 @@ async function toggleContactTasks(contactId) {
   }
 }
 window.toggleContactTasks = toggleContactTasks;
+
+async function toggleContactTranscribe(contactId) {
+  try {
+    const res = await fetch(`/api/v1/contacts/${encodeURIComponent(contactId)}/toggle-transcribe`, { method: 'PATCH' });
+    if (!res.ok) throw new Error('Falha ao alternar transcrição de áudio');
+    const updated = await res.json();
+    const idx = allContacts.findIndex(c => c.id === updated.id || c.name === updated.name || c.phone_number === updated.phone_number);
+    if (idx !== -1) {
+      allContacts[idx] = updated;
+    }
+    renderContacts();
+    showToast(updated.transcribe_audio ? `🎙️ Áudios de ${updated.name} SERÃO transcritos!` : `🔇 Áudios de ${updated.name} ignorados (0 tokens).`);
+  } catch (err) {
+    showToast('Erro ao atualizar allowlist de áudio: ' + err.message, 'error');
+  }
+}
+window.toggleContactTranscribe = toggleContactTranscribe;
 
 function filterTasksByTag(tag) {
   if (tasksSearchInput) {
@@ -4658,23 +4684,91 @@ window.closeAdminSecurityModal = closeAdminSecurityModal;
 function switchSecurityTab(tab) {
   const btnPwd = document.getElementById('tab-btn-sec-pwd');
   const btnFido = document.getElementById('tab-btn-sec-fido2');
+  const btnAudio = document.getElementById('tab-btn-sec-audio');
   const contentPwd = document.getElementById('sec-tab-content-pwd');
   const contentFido = document.getElementById('sec-tab-content-fido2');
+  const contentAudio = document.getElementById('sec-tab-content-audio');
+
+  [btnPwd, btnFido, btnAudio].forEach(b => b && b.classList.remove('active'));
+  [contentPwd, contentFido, contentAudio].forEach(c => c && (c.style.display = 'none'));
 
   if (tab === 'pwd') {
     if (btnPwd) btnPwd.classList.add('active');
-    if (btnFido) btnFido.classList.remove('active');
     if (contentPwd) contentPwd.style.display = 'block';
-    if (contentFido) contentFido.style.display = 'none';
+  } else if (tab === 'audio') {
+    if (btnAudio) btnAudio.classList.add('active');
+    if (contentAudio) contentAudio.style.display = 'block';
+    loadAudioSettingsAndQuota();
   } else {
-    if (btnPwd) btnPwd.classList.remove('active');
     if (btnFido) btnFido.classList.add('active');
-    if (contentPwd) contentPwd.style.display = 'none';
     if (contentFido) contentFido.style.display = 'block';
     loadFido2Keys();
   }
 }
 window.switchSecurityTab = switchSecurityTab;
+
+async function loadAudioSettingsAndQuota() {
+  const summaryEl = document.getElementById('gemini-quota-summary');
+  try {
+    const [sRes, qRes] = await Promise.all([
+      fetch('/api/v1/audit/audio-settings'),
+      fetch('/api/v1/audit/gemini-quota'),
+    ]);
+    if (sRes.ok) {
+      const s = await sRes.json();
+      const minEl = document.getElementById('audio-min-seconds');
+      const maxEl = document.getElementById('audio-max-seconds');
+      const rpdEl = document.getElementById('audio-max-rpd');
+      const repEl = document.getElementById('audio-reply-whatsapp');
+      if (minEl) minEl.value = s.min_seconds;
+      if (maxEl) maxEl.value = s.max_seconds;
+      if (rpdEl) rpdEl.value = s.max_rpd;
+      if (repEl) repEl.checked = !!s.reply_on_whatsapp;
+    }
+    if (qRes.ok && summaryEl) {
+      const q = await qRes.json();
+      summaryEl.innerHTML =
+        `<strong>Uso hoje:</strong> ${q.requests_today || 0} / ${q.max_rpd || 100} reqs ` +
+        `| <strong>Transcritos (mês):</strong> ${q.audios_transcribed || 0} ` +
+        `| <strong>Ignorados pelo filtro:</strong> ${q.audios_skipped_filter || 0} ` +
+        `| <strong>Tokens (mês):</strong> ${(q.total_tokens || 0).toLocaleString('pt-BR')}`;
+    }
+  } catch (err) {
+    if (summaryEl) summaryEl.innerText = 'Erro ao carregar quota/configurações: ' + err.message;
+  }
+}
+
+async function saveAudioSettings() {
+  const msgEl = document.getElementById('audio-settings-msg');
+  const payload = {
+    min_seconds: parseInt(document.getElementById('audio-min-seconds').value, 10),
+    max_seconds: parseInt(document.getElementById('audio-max-seconds').value, 10),
+    max_rpd: parseInt(document.getElementById('audio-max-rpd').value, 10),
+    reply_on_whatsapp: !!document.getElementById('audio-reply-whatsapp').checked,
+  };
+  try {
+    const res = await fetch('/api/v1/audit/audio-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (msgEl) {
+      msgEl.innerText = '✅ Regras salvas e aplicadas em tempo real (sem restart).';
+      msgEl.style.color = '#4ade80';
+      msgEl.style.display = 'block';
+    }
+    showToast('✅ Regras de transcrição atualizadas!');
+    loadAudioSettingsAndQuota();
+  } catch (err) {
+    if (msgEl) {
+      msgEl.innerText = '❌ Erro ao salvar: ' + err.message;
+      msgEl.style.color = '#f87171';
+      msgEl.style.display = 'block';
+    }
+  }
+}
+window.saveAudioSettings = saveAudioSettings;
 
 async function handleAuthChangePassword() {
   const curPwd = document.getElementById('sec-current-pwd').value;

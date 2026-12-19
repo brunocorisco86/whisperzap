@@ -72,6 +72,16 @@ async def _background_scheduler_loop():
                         max_audios = int(getattr(settings, "CALIOPE_MAX_AUDIO_MESSAGES", 30) or 30)
                         cutoff_keys = now - timedelta(days=30)
                         with SessionLocal() as db:
+                            # Remove mensagens triviais (curtas/saudações) antes de aplicar o limite de retenção
+                            from src.web.audio_settings import is_trivial_transcription
+                            all_msgs = db.query(MessageRecord.id, MessageRecord.revised_text, MessageRecord.raw_text).all()
+                            trivial_ids = [
+                                m_id for m_id, rev, raw in all_msgs
+                                if is_trivial_transcription((rev or raw or "").strip())
+                            ]
+                            if trivial_ids:
+                                db.query(MessageRecord).filter(MessageRecord.id.in_(trivial_ids)).delete(synchronize_session=False)
+
                             keep_ids = [
                                 r[0]
                                 for r in (
@@ -86,7 +96,10 @@ async def _background_scheduler_loop():
                                 db.query(MessageRecord).filter(~MessageRecord.id.in_(keep_ids)).delete(synchronize_session=False)
                             db.query(WebhookKeyRecord).filter(WebhookKeyRecord.created_at < cutoff_keys).delete(synchronize_session=False)
                             db.commit()
-                        logger.info(f"✅ [Cron 03:30] Calíope limitada aos {max_audios} áudios mais recentes.")
+                        logger.info(
+                            f"✅ [Cron 03:30] Calíope podada ({len(trivial_ids)} triviais removidas; "
+                            f"limite {max_audios} áudios mais recentes)."
+                        )
                     except Exception as e:
                         logger.error(f"❌ [Cron 03:30] Erro ao podar Calíope/webhook_keys: {e}")
 

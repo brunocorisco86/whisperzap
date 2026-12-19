@@ -682,6 +682,107 @@ class ModelRegistry:
             "remediation_details": remediation_details,
         }
 
+    # --- Seleção Dinâmica Especializada em Transcrição de Áudio (Baixa Pegada de Tokens) ---
+
+    _NON_STT_TOKENS = (
+        "tts", "image", "lyria", "robotics", "nano-banana",
+        "computer-use", "embedding", "preview", "gemma", "antigravity",
+    )
+
+    _DEFAULT_AUDIO_FALLBACK_CHAIN = [
+        "gemini-3.5-transcribe",
+        "gemini-transcribe-1",
+        "gemini-flash-lite-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-flash-latest",
+    ]
+
+    @classmethod
+    def _extract_version_tuple(cls, model_name: str) -> tuple[float, float]:
+        """Extrai versão numérica principal/secundária para ordenação (ex.: 3.5 > 3.1 > 1.0)."""
+        m = re.search(r"(\d+)(?:\.(\d+))?", model_name)
+        if not m:
+            return (0.0, 0.0)
+        return (float(m.group(1)), float(m.group(2) or 0))
+
+    @classmethod
+    def rank_audio_transcription_models(cls, model_names: List[str]) -> List[str]:
+        """Ranqueia modelos para STT priorizando especializados em transcrição + menor pegada de tokens.
+
+        Ordem de prioridade:
+        1. Modelos dedicados `*transcribe*` (maior versão primeiro)
+        2. Alias rolling `gemini-flash-lite-latest`
+        3. Modelos estáveis `*flash-lite*` (maior versão primeiro)
+        4. Alias rolling `gemini-flash-latest` (fallback final)
+        """
+        transcribe: List[str] = []
+        flash_lite_latest: List[str] = []
+        flash_lite: List[str] = []
+        flash_latest: List[str] = []
+
+        seen = set()
+        for raw in model_names:
+            name = raw.replace("models/", "").strip().lower()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            if any(bad in name for bad in cls._NON_STT_TOKENS):
+                continue
+
+            if "transcribe" in name:
+                transcribe.append(name)
+            elif name == "gemini-flash-lite-latest":
+                flash_lite_latest.append(name)
+            elif "flash-lite" in name:
+                flash_lite.append(name)
+            elif name == "gemini-flash-latest":
+                flash_latest.append(name)
+
+        transcribe.sort(key=cls._extract_version_tuple, reverse=True)
+        flash_lite.sort(key=cls._extract_version_tuple, reverse=True)
+
+        ranked = transcribe + flash_lite_latest + flash_lite + flash_latest
+        return ranked or list(cls._DEFAULT_AUDIO_FALLBACK_CHAIN)
+
+    async def resolve_audio_transcription_candidates(
+        self,
+        api_key: Optional[str] = None,
+        cache_ttl_seconds: float = 86400.0,
+    ) -> List[str]:
+        """Descobre e cacheia (24h) a cadeia ótima de modelos para transcrição na chave ativa."""
+        now = time.time()
+        cached = getattr(self, "_audio_candidates_cache", None)
+        cached_at = float(getattr(self, "_audio_candidates_cached_at", 0.0) or 0.0)
+        if cached and (now - cached_at) < cache_ttl_seconds:
+            return [m for m in cached if self.circuit_breaker.is_available(m)] or list(cached)
+
+        key = (api_key or settings.GEMINI_API_KEY or "").strip()
+        if not key or key.startswith("sua_chave"):
+            return list(self._DEFAULT_AUDIO_FALLBACK_CHAIN)
+
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(
+                    "https://generativelanguage.googleapis.com/v1beta/models",
+                    headers={"x-goog-api-key": key},
+                )
+            if resp.status_code == 200:
+                models = resp.json().get("models", [])
+                eligible = [
+                    m["name"]
+                    for m in models
+                    if "generateContent" in m.get("supportedGenerationMethods", [])
+                ]
+                ranked = self.rank_audio_transcription_models(eligible)
+                self._audio_candidates_cache = ranked
+                self._audio_candidates_cached_at = now
+                logger.info(f"🎙️ [ModelRegistry] Cadeia dinâmica STT atualizada: {ranked[:5]}")
+                return [m for m in ranked if self.circuit_breaker.is_available(m)] or ranked
+        except Exception as exc:
+            logger.warning(f"Aviso ao descobrir modelos STT via API Gemini: {exc}")
+
+        return list(self._DEFAULT_AUDIO_FALLBACK_CHAIN)
+
 
 # Instância Singleton
 model_registry = ModelRegistry()

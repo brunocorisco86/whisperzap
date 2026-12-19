@@ -25,9 +25,9 @@ FROM python:3.12-slim AS runner
 
 WORKDIR /app
 
-# Instala ffmpeg (necessário para decodificação de áudio OGG/Opus do WhatsApp) e curl (para health check)
+# Instala bibliotecas mínimas de runtime (PostgreSQL e health check)
+# ffmpeg removido: transcrição roda via Google AI Studio (Gemini STT)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
     libpq5 \
     curl \
     && rm -rf /var/lib/apt/lists/*

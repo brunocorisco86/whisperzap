@@ -25,6 +25,7 @@ class ContactRecord(Base):
     custom_weight = Column(Float, nullable=True)
     is_favorite = Column(Boolean, default=False, nullable=False, index=True)
     can_generate_tasks = Column(Boolean, default=False, nullable=False, index=True)
+    transcribe_audio = Column(Boolean, default=False, nullable=False, index=True)  # Allowlist estrita de transcrição STT
     notes = Column(Text, nullable=True)
     last_interaction_at = Column(DateTime, nullable=True, index=True)  # Data/hora da última mensagem/interação
     created_at = Column(DateTime, default=utc_now)

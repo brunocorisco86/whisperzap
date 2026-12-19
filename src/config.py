@@ -34,7 +34,19 @@ class Settings(BaseSettings):
     AI_LOG_PROMPTS: bool = False
     AI_LOG_RESPONSES: bool = False
 
-    # Speech-to-Text (Whisper)
+    # Speech-to-Text (Google AI Studio / Gemini como padrão leve; Whisper local opcional)
+    TRANSCRIBER_ENGINE: Literal["gemini", "whisper"] = "gemini"
+    GEMINI_AUDIO_MODEL: str = "auto"  # 'auto' descobre *transcribe* -> flash-lite-latest dinamicamente
+    GEMINI_AUDIO_MIN_BYTES: int = 8192  # Fallback caso webhook não informe duração
+    GEMINI_AUDIO_MIN_SECONDS: int = 5  # Descarta áudios curtos/triviais antes de baixar ou chamar API
+    GEMINI_AUDIO_MAX_SECONDS: int = 600  # Proteção contra áudios gigantes (>10 min)
+    GEMINI_FREE_TIER_ONLY: bool = True  # Trava local para respeitar limites gratuitos
+    GEMINI_FREE_TIER_MAX_RPD: int = 100  # Teto diário conservador de requisições STT
+    GEMINI_MONTHLY_BUDGET_USD: float = 100.0  # Crédito mensal configurado (ex.: conta Pro)
+    GEMINI_AUDIO_INPUT_COST_PER_1M: float = 0.30  # USD / 1M tokens de entrada (estimativa)
+    GEMINI_OUTPUT_COST_PER_1M: float = 0.40  # USD / 1M tokens de saída (estimativa)
+    GEMINI_USAGE_PATH: str = "data/gemini_usage.json"
+
     WHISPER_MODEL: str = "base"
     WHISPER_DEVICE: str = "cpu"
     WHISPER_COMPUTE_TYPE: str = "int8"
@@ -79,7 +91,7 @@ class Settings(BaseSettings):
     IGNORE_GROUP_MESSAGES: bool = True
     AI_BYPASS_CHAR_THRESHOLD: int = 15
     AI_BYPASS_WORD_THRESHOLD: int = 3
-    AI_BYPASS_PHRASES: str = "bom dia,boa tarde,boa noite,oi,olá,ola,ok,beleza,valeu,obrigado,obrigada,meu nome,sim,não,nao,tchau,ate mais,até mais,opa"
+    AI_BYPASS_PHRASES: str = "bom dia,boa tarde,boa noite,oi,olá,ola,ok,beleza,valeu,obrigado,obrigada,meu nome,sim,não,nao,tchau,ate mais,até mais,opa,oi bruno,ola bruno,olá bruno,bom dia bruno,boa tarde bruno,boa noite bruno,tudo bem,tudo certo,tudo bom,fala bruno,beleza bruno,valeu obrigado,ok obrigado,ok valeu,ta bom,tá bom,certo,combinado,blz"
 
     # Threshold de Resumo Executivo em Calíope (Voz & Transcrições)
     CALIOPE_SUMMARY_MIN_CHARS: int = 250

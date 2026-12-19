@@ -1,8 +1,11 @@
 """Router FastAPI para a API de Auditoria & Observabilidade do Hermes."""
 
 from typing import List, Optional
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 from src.audit.service import get_audit_logs, get_audit_stats
+from src.memory.database import get_db
 from src.memory.models import AuditLogResponse
 
 router = APIRouter(prefix="/api/v1/audit", tags=["Auditoria & Observabilidade"])
@@ -32,6 +35,37 @@ async def list_audit_logs(
 async def audit_metrics():
     """Retorna indicadores-chave de desempenho (KPIs), taxa de sucesso e distribuição por módulo."""
     return get_audit_stats()
+
+
+@router.get("/gemini-quota", summary="Consumo mensal estimado do Google AI Studio vs. orçamento configurado")
+async def get_gemini_quota(month: Optional[str] = Query(default=None, description="Mês no formato YYYY-MM")):
+    """Retorna consumo estimado (usageMetadata), áudios economizados pelo filtro e links oficiais de billing."""
+    from src.ai_gateway.gemini_usage import gemini_usage_tracker
+
+    return gemini_usage_tracker.get_monthly_report(month=month)
+
+
+class AudioSettingsUpdate(BaseModel):
+    min_seconds: Optional[int] = Field(default=None, ge=0, le=120)
+    max_seconds: Optional[int] = Field(default=None, ge=30, le=3600)
+    min_bytes: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    free_tier_only: Optional[bool] = None
+    max_rpd: Optional[int] = Field(default=None, ge=1, le=1000)
+    reply_on_whatsapp: Optional[bool] = None
+
+
+@router.get("/audio-settings", summary="Lê configurações dinâmicas de transcrição e quota Free Tier")
+async def read_audio_settings(db: Session = Depends(get_db)):
+    from src.web.audio_settings import get_audio_settings
+
+    return get_audio_settings(db=db)
+
+
+@router.put("/audio-settings", summary="Atualiza configurações dinâmicas de transcrição sem restart")
+async def update_audio_settings(payload: AudioSettingsUpdate, db: Session = Depends(get_db)):
+    from src.web.audio_settings import save_audio_settings
+
+    return save_audio_settings(payload.model_dump(exclude_none=True), db=db)
 
 
 @router.get("/tokens", summary="Auditoria e Governança dos Tokens de API")

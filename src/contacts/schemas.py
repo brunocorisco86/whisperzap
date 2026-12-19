@@ -107,6 +107,7 @@ class ContactBase(BaseModel):
     )
     is_favorite: bool = Field(default=False, description="Contato marcado como favorito (+10% de peso de prioridade)")
     can_generate_tasks: bool = Field(default=False, description="Permite que mensagens deste contato gerem tarefas acionáveis")
+    transcribe_audio: bool = Field(default=False, description="Allowlist: permite transcrever áudios deste contato via Gemini e responder na conversa")
     notes: Optional[str] = Field(default=None, description="Anotações e observações adicionais")
     last_interaction_at: Optional[datetime] = Field(default=None, description="Data e hora da última interação/mensagem")
 
@@ -126,6 +127,7 @@ class ContactUpdate(BaseModel):
     custom_weight: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     is_favorite: Optional[bool] = None
     can_generate_tasks: Optional[bool] = None
+    transcribe_audio: Optional[bool] = None
     notes: Optional[str] = None
     last_interaction_at: Optional[datetime] = None
 
