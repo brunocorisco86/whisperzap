@@ -60,10 +60,14 @@
         <span class="tab-icon">🎙️</span>
         <span class="tab-label"><strong>Calíope</strong> <small>Últimos 30 Áudios</small></span>
       </button>
-      <button class="tab-btn" data-tab="tab-dictionary" title="Polímnia — Dicionário Léxico para Priming do Whisper">
+      <button class="tab-btn" data-tab="tab-dictionary" title="Polímnia — Dicionário Léxico para Priming do Gemini STT">
         <span class="tab-icon">📖</span>
         <span class="tab-label"><strong>Polímnia</strong> <small>Dicionário</small></span>
         <span class="tab-badge" id="count-dict">0</span>
+      </button>
+      <button class="tab-btn" data-tab="tab-studio" title="Transcrever Áudio — Envie um arquivo e transcreva via Gemini STT">
+        <span class="tab-icon">🎧</span>
+        <span class="tab-label"><strong>Transcrever</strong> <small>Upload Manual</small></span>
       </button>
       <button class="tab-btn" data-tab="tab-infra" title="Euterpe — Topologia, QR Code & Auditoria">
         <span class="tab-icon">⚙️</span>
@@ -230,6 +234,50 @@
         <button class="btn btn-secondary btn-sm" id="btn-dict-prev" disabled>⬅️ Anterior</button>
         <span class="pagination-info" id="dict-pagination-info">Página 1 de 1</span>
         <button class="btn btn-secondary btn-sm" id="btn-dict-next" disabled>Próxima ➡️</button>
+      </div>
+    </section>
+
+    <!-- Tab: Estúdio de Transcrição Manual (Gemini STT Free Tier) -->
+    <section id="tab-studio" class="tab-content">
+      <div class="card studio-card">
+        <div class="studio-header">
+          <div>
+            <h2 style="margin: 0; font-family: var(--font-display); font-size: 1.25rem;">🎧 Transcrição Manual de Áudio</h2>
+            <p class="text-muted" style="margin: 0.35rem 0 0; font-size: 0.85rem;">
+              Envie um áudio (.ogg, .opus, .mp3, .wav, .m4a, .webm — até 15 MB) para transcrever via <strong>Google AI Studio (Free Tier)</strong> usando o vocabulário de Polímnia.
+            </p>
+          </div>
+        </div>
+
+        <label for="studio-audio-input" class="studio-dropzone" id="studio-dropzone">
+          <input type="file" id="studio-audio-input" accept="audio/*,.ogg,.opus,.mp3,.wav,.m4a,.webm,.mp4" style="display: none;">
+          <span class="studio-drop-icon">🎵</span>
+          <span id="studio-file-label" class="studio-drop-title">Clique para selecionar ou arraste um arquivo de áudio</span>
+          <span id="studio-file-meta" class="text-muted" style="font-size: 0.78rem;">Processado em memória • zero disco na VPS</span>
+        </label>
+
+        <audio id="studio-audio-preview" controls style="display: none; width: 100%; margin-top: 1rem;"></audio>
+
+        <div class="studio-actions">
+          <button type="button" class="btn btn-primary" id="btn-studio-transcribe" onclick="window.handleStudioTranscribe()" disabled>
+            🎙️ Transcrever Áudio
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-studio-clear" onclick="window.clearStudioAudio()" style="display: none;">
+            Limpar
+          </button>
+        </div>
+
+        <div id="studio-error" class="sec-feedback-msg error" style="display: none; margin-top: 0.85rem;"></div>
+
+        <div id="studio-result-wrapper" class="studio-result-box" style="display: none;">
+          <div class="studio-result-header">
+            <div class="studio-meta-badges" id="studio-meta-badges"></div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.copyStudioResult()">
+              📋 Copiar
+            </button>
+          </div>
+          <div id="studio-result-text" class="studio-result-text"></div>
+        </div>
       </div>
     </section>
 

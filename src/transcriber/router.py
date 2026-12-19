@@ -165,3 +165,91 @@ async def transcribe_audio_base64(
         processing_time_ms=round(duration_ms, 2),
     )
 
+
+@router.post(
+    "/api/v1/transcribe/upload-gemini",
+    status_code=status.HTTP_200_OK,
+    summary="Transcreve áudio enviado manualmente via Google AI Studio (Gemini Free Tier)",
+)
+async def upload_audio_gemini(
+    file: UploadFile = File(..., description="Arquivo de áudio (.ogg, .opus, .mp3, .wav, .m4a, .webm, .mp4)"),
+):
+    """Recebe áudio em memória (zero disco), respeita o limite diário Free Tier e transcreve via Gemini STT."""
+    import base64
+    from src.config import settings
+    from src.ai_gateway.gemini_usage import gemini_usage_tracker
+    from src.ai_gateway.providers.gemini import GeminiProvider
+    from src.dictionary.service import dictionary_service
+
+    if not file.filename:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Arquivo de áudio não fornecido.")
+
+    if not settings.GEMINI_API_KEY or str(settings.GEMINI_API_KEY).startswith("sua_chave"):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="GEMINI_API_KEY não configurada.")
+
+    if not gemini_usage_tracker.is_within_budget():
+        gemini_usage_tracker.record_skipped_audio(reason="budget")
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Limite diário (Free Tier) ou mensal atingido.",
+        )
+
+    raw_bytes = await file.read()
+    max_bytes = 15 * 1024 * 1024  # 15 MB
+    if not raw_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Arquivo de áudio vazio.")
+    if len(raw_bytes) > max_bytes:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Arquivo excede 15 MB.")
+
+    ext = os.path.splitext(file.filename)[1].lower()
+    mime_map = {
+        ".ogg": "audio/ogg",
+        ".opus": "audio/ogg",
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".m4a": "audio/mp4",
+        ".mp4": "audio/mp4",
+        ".webm": "audio/webm",
+        ".aac": "audio/aac",
+        ".flac": "audio/flac",
+    }
+    mime_type = (file.content_type or "").split(";")[0].strip().lower()
+    if not mime_type.startswith("audio/"):
+        mime_type = mime_map.get(ext, "audio/ogg")
+
+    vocab_hint = None
+    try:
+        vocab_hint = ", ".join(t.term for t in dictionary_service.list_terms()[:20] if t.term)
+    except Exception:
+        pass
+
+    b64 = base64.b64encode(raw_bytes).decode("ascii")
+    gemini_model = getattr(settings, "GEMINI_AUDIO_MODEL", "auto")
+    provider = GeminiProvider(api_key=settings.GEMINI_API_KEY, model_name=gemini_model)
+
+    t0 = time.perf_counter()
+    try:
+        raw_text = await provider.transcribe_audio_base64(
+            data_base64=b64,
+            mime_type=mime_type,
+            vocabulary_hint=vocab_hint,
+            model_name=gemini_model,
+        )
+    except Exception as exc:
+        logger.error(f"Erro ao transcrever upload manual via Gemini: {exc}")
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Falha no Gemini STT: {exc}")
+
+    latency_s = round(time.perf_counter() - t0, 2)
+    revised_text = dictionary_service.apply_lexical_corrections((raw_text or "").strip())
+    model_used = getattr(provider, "last_transcribed_model", gemini_model)
+
+    return {
+        "filename": file.filename,
+        "mime_type": mime_type,
+        "bytes": len(raw_bytes),
+        "model_used": model_used,
+        "latency_s": latency_s,
+        "raw_text": raw_text,
+        "text": revised_text,
+    }
+

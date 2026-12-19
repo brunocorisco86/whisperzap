@@ -4852,6 +4852,130 @@ async function saveAudioSettings() {
 }
 window.saveAudioSettings = saveAudioSettings;
 
+// ===== Estúdio de Transcrição Manual (Gemini STT) =====
+let studioSelectedFile = null;
+let studioPreviewUrl = null;
+
+function setStudioFile(file) {
+  const label = document.getElementById('studio-file-label');
+  const meta = document.getElementById('studio-file-meta');
+  const preview = document.getElementById('studio-audio-preview');
+  const btnGo = document.getElementById('btn-studio-transcribe');
+  const btnClear = document.getElementById('btn-studio-clear');
+  const errEl = document.getElementById('studio-error');
+  if (errEl) errEl.style.display = 'none';
+
+  if (!file) {
+    studioSelectedFile = null;
+    if (studioPreviewUrl) {
+      URL.revokeObjectURL(studioPreviewUrl);
+      studioPreviewUrl = null;
+    }
+    if (label) label.textContent = 'Clique para selecionar ou arraste um arquivo de áudio';
+    if (meta) meta.textContent = 'Processado em memória • zero disco na VPS';
+    if (preview) { preview.style.display = 'none'; preview.src = ''; }
+    if (btnGo) btnGo.disabled = true;
+    if (btnClear) btnClear.style.display = 'none';
+    return;
+  }
+
+  studioSelectedFile = file;
+  if (studioPreviewUrl) URL.revokeObjectURL(studioPreviewUrl);
+  studioPreviewUrl = URL.createObjectURL(file);
+
+  const kb = (file.size / 1024).toFixed(1);
+  if (label) label.textContent = file.name;
+  if (meta) meta.textContent = `${kb} KB • ${file.type || 'áudio'}`;
+  if (preview) { preview.src = studioPreviewUrl; preview.style.display = 'block'; }
+  if (btnGo) btnGo.disabled = false;
+  if (btnClear) btnClear.style.display = 'inline-flex';
+}
+
+function clearStudioAudio() {
+  const input = document.getElementById('studio-audio-input');
+  const resWrap = document.getElementById('studio-result-wrapper');
+  if (input) input.value = '';
+  if (resWrap) resWrap.style.display = 'none';
+  setStudioFile(null);
+}
+window.clearStudioAudio = clearStudioAudio;
+
+async function handleStudioTranscribe() {
+  if (!studioSelectedFile) return;
+  const btn = document.getElementById('btn-studio-transcribe');
+  const errEl = document.getElementById('studio-error');
+  const resWrap = document.getElementById('studio-result-wrapper');
+  const resText = document.getElementById('studio-result-text');
+  const badges = document.getElementById('studio-meta-badges');
+
+  if (errEl) errEl.style.display = 'none';
+  if (resWrap) resWrap.style.display = 'none';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Transcrevendo...'; }
+
+  try {
+    const fd = new FormData();
+    fd.append('file', studioSelectedFile);
+    const res = await fetch('/api/v1/transcribe/upload-gemini', {
+      method: 'POST',
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+    if (resText) resText.textContent = data.text || '(sem texto identificado)';
+    if (badges) {
+      badges.innerHTML =
+        `<span class="badge badge-info">🤖 ${data.model_used || 'gemini'}</span>` +
+        `<span class="badge badge-vendor">⏱️ ${data.latency_s}s</span>` +
+        `<span class="badge badge-vendor">📦 ${(data.bytes / 1024).toFixed(1)} KB</span>`;
+    }
+    if (resWrap) resWrap.style.display = 'block';
+    showToast('✅ Transcrição concluída!');
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = '❌ ' + err.message;
+      errEl.style.display = 'block';
+    }
+    showToast('Erro ao transcrever: ' + err.message, true);
+  } finally {
+    if (btn) { btn.disabled = !studioSelectedFile; btn.textContent = '🎙️ Transcrever Áudio'; }
+  }
+}
+window.handleStudioTranscribe = handleStudioTranscribe;
+
+async function copyStudioResult() {
+  const txt = document.getElementById('studio-result-text')?.textContent || '';
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast('📋 Transcrição copiada!');
+  } catch (_) {
+    showToast('Não foi possível copiar automaticamente.', true);
+  }
+}
+window.copyStudioResult = copyStudioResult;
+
+(function initAudioStudio() {
+  const input = document.getElementById('studio-audio-input');
+  const zone = document.getElementById('studio-dropzone');
+  if (!input || !zone) return;
+  input.addEventListener('change', () => {
+    if (input.files && input.files[0]) setStudioFile(input.files[0]);
+  });
+  zone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zone.classList.add('dragover');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('dragover');
+    if (e.dataTransfer?.files && e.dataTransfer.files[0]) {
+      setStudioFile(e.dataTransfer.files[0]);
+    }
+  });
+})();
+
 async function handleAuthChangePassword() {
   const curPwd = document.getElementById('sec-current-pwd').value;
   const newPwd = document.getElementById('sec-new-pwd').value;
