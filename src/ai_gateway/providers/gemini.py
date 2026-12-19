@@ -239,12 +239,14 @@ class GeminiProvider(BaseLLMProvider):
 
         last_err: Exception | None = None
         for candidate in candidates[:4]:
+            # Modelos dedicados *transcribe* não aceitam systemInstruction (HTTP 400)
+            use_sys = None if "transcribe" in candidate.lower() else system_instruction
             try:
                 text = await self.generate_from_inline_data(
                     data_base64=data_base64,
                     mime_type=mime_type,
                     prompt=prompt,
-                    system_instruction=system_instruction,
+                    system_instruction=use_sys,
                     temperature=0.0,
                     model_name=candidate,
                     timeout=60.0,
