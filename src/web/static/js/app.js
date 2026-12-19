@@ -610,6 +610,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnEuterpeImportDir = document.getElementById('btn-euterpe-import-dir');
   const btnEuterpeDeduplicate = document.getElementById('btn-euterpe-deduplicate');
   const btnEuterpeSyncAvatars = document.getElementById('btn-euterpe-sync-avatars');
+  const btnEuterpeSyncEvolution = document.getElementById('btn-euterpe-sync-evolution');
   const btnEuterpePipeline = document.getElementById('btn-euterpe-pipeline');
   const btnEuterpeClearTerminal = document.getElementById('btn-euterpe-clear-terminal');
   const btnEuterpeCopyLogs = document.getElementById('btn-euterpe-copy-logs');
@@ -632,6 +633,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (btnEuterpeImportDir) btnEuterpeImportDir.addEventListener('click', handleEuterpeImportDirectory);
   if (btnEuterpeDeduplicate) btnEuterpeDeduplicate.addEventListener('click', handleEuterpeDeduplicate);
   if (btnEuterpeSyncAvatars) btnEuterpeSyncAvatars.addEventListener('click', handleEuterpeSyncAvatars);
+  if (btnEuterpeSyncEvolution) btnEuterpeSyncEvolution.addEventListener('click', handleSyncEvolutionContacts);
   if (btnEuterpePipeline) btnEuterpePipeline.addEventListener('click', handleEuterpeFullPipeline);
 
   if (btnEuterpeClearTerminal) {
@@ -4459,6 +4461,54 @@ async function handleEuterpeSyncAvatars() {
   }
 }
 window.handleEuterpeSyncAvatars = handleEuterpeSyncAvatars;
+
+async function handleSyncEvolutionContacts() {
+  const importMissing = !!document.getElementById('evo-sync-import-missing')?.checked;
+  const checkNumbers = !!document.getElementById('evo-sync-check-numbers')?.checked;
+  const btn = document.getElementById('btn-euterpe-sync-evolution');
+  if (btn) btn.disabled = true;
+
+  setEuterpeStatus('SYNCING');
+  logToEuterpeTerminal(
+    `🔄 Conciliando contatos com Evolution API (importar ausentes=${importMissing}, validar sem conversa=${checkNumbers})...`,
+    'info'
+  );
+  try {
+    const res = await fetch('/api/v1/contacts/sync-evolution', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        import_missing: importMissing,
+        check_whatsapp_numbers: checkNumbers,
+        max_check_batch: 100,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+    logToEuterpeTerminal(
+      `✅ Conciliação concluída | Evolution: ${data.evolution_contacts_total} contatos, ${data.evolution_chats_total} chats ` +
+      `| Match chats: ${data.matched_chats} | Match contatos: ${data.matched_contacts} ` +
+      `| Atualizados: ${data.updated} | Importados (Áudio OFF): ${data.imported} ` +
+      `| Sem conversa (mantidos): ${data.without_conversation}` +
+      (data.checked_numbers ? ` | Validados WA: ${data.verified_whatsapp}/${data.checked_numbers}` : ''),
+      'success'
+    );
+    if (Array.isArray(data.errors) && data.errors.length) {
+      logToEuterpeTerminal(`⚠️ Avisos: ${data.errors.join(' | ')}`, 'warn');
+    }
+    setEuterpeStatus('IDLE');
+    showToast(`✅ Evolution conciliado: ${data.updated} atualizados, ${data.imported} importados.`);
+    if (typeof loadContacts === 'function') loadContacts();
+  } catch (err) {
+    setEuterpeStatus('ERROR');
+    logToEuterpeTerminal(`❌ Erro na conciliação com Evolution API: ${err.message}`, 'error');
+    showToast('Erro ao conciliar com Evolution API: ' + err.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.handleSyncEvolutionContacts = handleSyncEvolutionContacts;
 
 // 5. Pipeline Mestre Completo (vCard + Dedup + Avatares + Grafo)
 async function handleEuterpeFullPipeline() {

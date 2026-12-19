@@ -319,6 +319,21 @@ async def sync_avatars_endpoint(
     return await contact_service.sync_all_avatars_from_evolution(force_all=force_all, db=db)
 
 
+@router.post("/sync-evolution")
+async def sync_evolution_endpoint(
+    payload: Optional[dict] = None,
+    db: Session = Depends(get_db),
+):
+    """Concilia contatos do PostgreSQL com findChats e findContacts da Evolution API (allowlist preservada)."""
+    data = payload or {}
+    return await contact_service.sync_with_evolution(
+        import_missing=bool(data.get("import_missing", False)),
+        check_whatsapp_numbers=bool(data.get("check_whatsapp_numbers", False)),
+        max_check_batch=int(data.get("max_check_batch", 100) or 100),
+        db=db,
+    )
+
+
 @router.post("/pipeline")
 async def run_contacts_pipeline_endpoint(
     payload: Optional[dict] = None,

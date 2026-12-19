@@ -1630,6 +1630,234 @@ class ContactService:
             if should_close:
                 db.close()
 
+    async def sync_with_evolution(
+        self,
+        import_missing: bool = False,
+        check_whatsapp_numbers: bool = False,
+        max_check_batch: int = 100,
+        db: Session | None = None,
+    ) -> dict[str, Any]:
+        """Concilia contatos do PostgreSQL com findChats e findContacts da Evolution API v2.
+
+        - Nível 1 (`findChats`): atualiza avatar, pushName e `last_interaction_at`.
+        - Nível 2 (`findContacts`): concilia contatos mesmo SEM conversa ativa.
+        - Nível 3 (`whatsappNumbers`, opcional): valida em lote números sem match.
+        - Regra de ouro: NUNCA apaga contatos sem WhatsApp e mantém `transcribe_audio=False`
+          para qualquer contato novo (allowlist estrita).
+        """
+        import re
+        import uuid
+        import httpx
+        from src.config import settings
+        from src.contacts.models import ContactRecord
+
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+
+        api_url = settings.EVOLUTION_API_URL.rstrip("/")
+        api_key = settings.EVOLUTION_API_KEY
+        instance = settings.EVOLUTION_INSTANCE
+        headers = {"apikey": api_key, "Content-Type": "application/json"}
+
+        def _digits(val: str) -> str:
+            if not val:
+                return ""
+            return re.sub(r"\D", "", str(val).split("@")[0].split(":")[0])
+
+        def _is_individual_jid(jid: str, is_group_flag: bool = False) -> bool:
+            if is_group_flag or not jid:
+                return False
+            low = str(jid).lower()
+            if "@g.us" in low or "@broadcast" in low or "status@broadcast" in low or "@newsletter" in low:
+                return False
+            d = _digits(jid)
+            return 10 <= len(d) <= 15
+
+        stats: dict[str, Any] = {
+            "status": "success",
+            "evolution_contacts_total": 0,
+            "evolution_chats_total": 0,
+            "matched_chats": 0,
+            "matched_contacts": 0,
+            "updated": 0,
+            "imported": 0,
+            "without_conversation": 0,
+            "checked_numbers": 0,
+            "verified_whatsapp": 0,
+            "errors": [],
+        }
+
+        try:
+            evo_contacts: list[dict[str, Any]] = []
+            evo_chats: list[dict[str, Any]] = []
+
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                try:
+                    rc = await client.post(f"{api_url}/chat/findContacts/{instance}", json={}, headers=headers)
+                    if rc.status_code == 200 and isinstance(rc.json(), list):
+                        evo_contacts = rc.json()
+                    else:
+                        stats["errors"].append(f"findContacts HTTP {rc.status_code}")
+                except Exception as exc:
+                    stats["errors"].append(f"findContacts erro: {exc}")
+
+                try:
+                    rh = await client.post(f"{api_url}/chat/findChats/{instance}", json={}, headers=headers)
+                    if rh.status_code == 200 and isinstance(rh.json(), list):
+                        evo_chats = rh.json()
+                    else:
+                        stats["errors"].append(f"findChats HTTP {rh.status_code}")
+                except Exception as exc:
+                    stats["errors"].append(f"findChats erro: {exc}")
+
+                stats["evolution_contacts_total"] = len(evo_contacts)
+                stats["evolution_chats_total"] = len(evo_chats)
+
+                # Indexa Evolution por telefone exato e últimos 8 dígitos (trata 9º dígito BR)
+                contacts_by_full: dict[str, dict[str, Any]] = {}
+                contacts_by_tail: dict[str, dict[str, Any]] = {}
+                for item in evo_contacts:
+                    jid = str(item.get("remoteJid") or "")
+                    if not _is_individual_jid(jid, bool(item.get("isGroup"))):
+                        continue
+                    d = _digits(jid)
+                    contacts_by_full[d] = item
+                    if len(d) >= 8:
+                        contacts_by_tail[d[-8:]] = item
+
+                chats_by_full: dict[str, dict[str, Any]] = {}
+                chats_by_tail: dict[str, dict[str, Any]] = {}
+                for item in evo_chats:
+                    jid = str(item.get("remoteJid") or "")
+                    if not _is_individual_jid(jid, bool(item.get("isGroup"))):
+                        continue
+                    d = _digits(jid)
+                    chats_by_full[d] = item
+                    if len(d) >= 8:
+                        chats_by_tail[d[-8:]] = item
+
+                db_contacts = db.query(ContactRecord).all()
+                matched_evo_digits: set[str] = set()
+                unmatched_db: list[ContactRecord] = []
+
+                for rec in db_contacts:
+                    d = _digits(rec.phone_number or "")
+                    if not d:
+                        stats["without_conversation"] += 1
+                        continue
+                    tail = d[-8:] if len(d) >= 8 else ""
+
+                    chat = chats_by_full.get(d) or (chats_by_tail.get(tail) if tail else None)
+                    evc = contacts_by_full.get(d) or (contacts_by_tail.get(tail) if tail else None)
+                    if not chat and not evc:
+                        stats["without_conversation"] += 1
+                        unmatched_db.append(rec)
+                        continue
+
+                    changed = False
+                    if chat:
+                        stats["matched_chats"] += 1
+                        matched_evo_digits.add(_digits(chat.get("remoteJid") or ""))
+                        updated_raw = chat.get("updatedAt")
+                        if updated_raw:
+                            try:
+                                parsed_dt = datetime.fromisoformat(str(updated_raw).replace("Z", "+00:00"))
+                                if rec.last_interaction_at is None or parsed_dt > rec.last_interaction_at.replace(tzinfo=timezone.utc if rec.last_interaction_at.tzinfo is None else rec.last_interaction_at.tzinfo):
+                                    rec.last_interaction_at = parsed_dt
+                                    changed = True
+                            except Exception:
+                                pass
+                    else:
+                        stats["without_conversation"] += 1
+
+                    if evc:
+                        stats["matched_contacts"] += 1
+                        matched_evo_digits.add(_digits(evc.get("remoteJid") or ""))
+
+                    src_item = chat or evc or {}
+                    pic = (chat or {}).get("profilePicUrl") or (evc or {}).get("profilePicUrl")
+                    if pic and (not rec.avatar_url or rec.avatar_url != pic):
+                        rec.avatar_url = str(pic)[:500]
+                        changed = True
+
+                    push_name = str(src_item.get("pushName") or "").strip()
+                    if push_name and (not rec.name or rec.name.isdigit() or rec.name.lower() in ("desconhecido", "unknown", "contato")):
+                        rec.name = push_name[:150]
+                        changed = True
+
+                    if changed:
+                        rec.updated_at = datetime.now(timezone.utc)
+                        stats["updated"] += 1
+
+                # Importa contatos ausentes do Evolution (sempre transcribe_audio=False)
+                if import_missing:
+                    existing_tails = {_digits(c.phone_number or "")[-8:] for c in db_contacts if len(_digits(c.phone_number or "")) >= 8}
+                    for d, evc in contacts_by_full.items():
+                        tail = d[-8:] if len(d) >= 8 else d
+                        if d in matched_evo_digits or tail in existing_tails:
+                            continue
+                        push_name = str(evc.get("pushName") or "").strip() or d
+                        new_rec = ContactRecord(
+                            id=str(uuid.uuid4()),
+                            phone_number=d,
+                            name=push_name[:150],
+                            role="UNKNOWN",
+                            projects_json=[],
+                            avatar_url=str(evc.get("profilePicUrl") or "")[:500] or None,
+                            is_favorite=False,
+                            can_generate_tasks=False,
+                            transcribe_audio=False,
+                            notes="Importado da Evolution API (conciliação)",
+                            created_at=datetime.now(timezone.utc),
+                            updated_at=datetime.now(timezone.utc),
+                        )
+                        db.add(new_rec)
+                        existing_tails.add(tail)
+                        stats["imported"] += 1
+
+                # Verificação opcional em lotes de 50 via /chat/whatsappNumbers/{instance}
+                if check_whatsapp_numbers and unmatched_db:
+                    to_check = [c for c in unmatched_db if len(_digits(c.phone_number or "")) >= 10][:max(1, min(500, max_check_batch))]
+                    by_digit = {_digits(c.phone_number or ""): c for c in to_check}
+                    num_list = list(by_digit.keys())
+                    for i in range(0, len(num_list), 50):
+                        chunk = num_list[i:i + 50]
+                        stats["checked_numbers"] += len(chunk)
+                        try:
+                            rw = await client.post(
+                                f"{api_url}/chat/whatsappNumbers/{instance}",
+                                json={"numbers": chunk},
+                                headers=headers,
+                            )
+                            if rw.status_code == 200 and isinstance(rw.json(), list):
+                                for entry in rw.json():
+                                    if entry.get("exists"):
+                                        orig_d = _digits(entry.get("number") or "")
+                                        jid_d = _digits(entry.get("jid") or "")
+                                        target = by_digit.get(orig_d)
+                                        if target and jid_d:
+                                            stats["verified_whatsapp"] += 1
+                                            if target.phone_number != jid_d:
+                                                target.phone_number = jid_d
+                                                target.updated_at = datetime.now(timezone.utc)
+                                                stats["updated"] += 1
+                        except Exception as exc:
+                            stats["errors"].append(f"whatsappNumbers erro: {exc}")
+
+                db.commit()
+                invalidate_contacts_cache()
+        except Exception as exc:
+            db.rollback()
+            stats["status"] = "error"
+            stats["errors"].append(str(exc))
+        finally:
+            if should_close:
+                db.close()
+
+        return stats
+
 
 contact_service = ContactService()
 

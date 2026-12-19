@@ -250,11 +250,11 @@
         </div>
 
         <div class="card stat-card">
-          <div class="stat-icon">🔒</div>
+          <div class="stat-icon">🎙️</div>
           <div class="stat-info">
-            <span class="stat-title">Tailscale Mesh VPN</span>
-            <span class="stat-value">100.106.3.81</span>
-            <span class="stat-desc">Conexão segura ponto a ponto entre VPS e Homelab</span>
+            <span class="stat-title">STT Engine (Free Tier)</span>
+            <span class="stat-value">Gemini auto</span>
+            <span class="stat-desc">Seleção dinâmica (*transcribe* / flash-lite-latest) com teto RPD</span>
           </div>
         </div>
 
@@ -456,6 +456,21 @@
           <button class="btn btn-secondary btn-sm" id="btn-euterpe-sync-avatars" title="Busca fotos de perfil e pushNames na Evolution API para contatos sem foto">
             📸 Sincronizar Avatares
           </button>
+
+          <!-- Conciliar com Evolution API (findChats + findContacts) -->
+          <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; width: 100%; padding-top: 0.5rem; border-top: 1px solid rgba(255,255,255,0.06);">
+            <button class="btn btn-primary btn-sm" id="btn-euterpe-sync-evolution" title="Concilia contatos do PostgreSQL com findChats e findContacts da Evolution API (mantém allowlist transcribe_audio=False)">
+              🔄 Conciliar com Evolution API
+            </button>
+            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--text-muted); cursor: pointer;">
+              <input type="checkbox" id="evo-sync-import-missing">
+              Importar contatos ausentes do Evolution
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--text-muted); cursor: pointer;">
+              <input type="checkbox" id="evo-sync-check-numbers">
+              Validar sem conversa via WhatsApp (lote 100)
+            </label>
+          </div>
         </div>
 
         <!-- Mini Terminal / Live Console -->
@@ -614,8 +629,8 @@
               </div>
             </div>
             <div class="lore-card-body">
-              <strong>Módulo: Topologia & Harmonia de Rede</strong>
-              <p>Rege a sincronia de toda a infraestrutura técnica: túnel Tailscale, Raspberry Pi, VPS Hostinger, Docker e n8n.</p>
+              <strong>Módulo: Topologia & Conciliação de Contatos</strong>
+              <p>Rege a integração enxuta em produção: VPS Hostinger, Docker, PostgreSQL, Caddy, Evolution API, Google AI Studio Free Tier e ntfy.</p>
             </div>
           </div>
 
