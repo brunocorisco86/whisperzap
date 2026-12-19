@@ -9,6 +9,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/mnemosine/static/css/style.css">
   <link rel="icon" type="image/svg+xml" href="/mnemosine/static/favicon.svg">
+  <link rel="manifest" href="/mnemosine/static/manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mnemosine">
+  <link rel="apple-touch-icon" href="/mnemosine/static/images/icon-192.png">
 </head>
 <body>
 
@@ -1123,5 +1130,12 @@
   </div>
 
   <script src="/mnemosine/static/js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/mnemosine/sw.js', { scope: '/mnemosine/' }).catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>

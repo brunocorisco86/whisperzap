@@ -354,3 +354,20 @@ async def get_whatsapp_status(_auth=Depends(require_auth)):
             "error": str(e),
             "base64": "",
         }
+
+
+@router.get("/sw.js", include_in_schema=False)
+@router.get("/mnemosine/sw.js", include_in_schema=False)
+async def service_worker_js():
+    """Serve o Service Worker PWA no escopo de /mnemosine/ (zero cache de API/auth)."""
+    sw_path = os.path.join(STATIC_DIR, "sw.js")
+    with open(sw_path, "r", encoding="utf-8") as f:
+        content = f.read()
+    return Response(
+        content=content,
+        media_type="application/javascript",
+        headers={
+            "Service-Worker-Allowed": "/mnemosine/",
+            "Cache-Control": "no-cache",
+        },
+    )
