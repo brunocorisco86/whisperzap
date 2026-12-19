@@ -735,12 +735,16 @@ class WhatsAppService:
         try:
             # Auto-Save em Clio: registra ou atualiza último contato de toda conversa individual
             auto_contact = None
-            if not is_self_memo and info.get("phone_number"):
-                auto_contact = contact_service.ensure_contact_exists(
-                    phone=info["phone_number"],
-                    push_name=info.get("push_name", ""),
-                    db=db,
-                )
+            if info.get("phone_number"):
+                if not is_self_memo:
+                    auto_contact = contact_service.ensure_contact_exists(
+                        phone=info["phone_number"],
+                        push_name=info.get("push_name", ""),
+                        db=db,
+                    )
+                else:
+                    # Para self-memo, resolve o contato do proprietário sem duplicar registro
+                    auto_contact = contact_service.get_contact_by_phone(info["phone_number"], db=db)
 
             # Garante idempotência no banco de dados para evitar reprocessamento concorrente entre workers
             key_id = info.get("key_id")
