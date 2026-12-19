@@ -503,7 +503,13 @@ class WhatsAppService:
         data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
 
         key = data.get("key") or {}
-        remote_jid = key.get("remoteJid") or data.get("remoteJid") or ""
+        raw_remote_jid = str(key.get("remoteJid") or data.get("remoteJid") or "")
+        remote_jid_alt = str(key.get("remoteJidAlt") or data.get("remoteJidAlt") or "")
+        # WhatsApp Multi-Device envia @lid em remoteJid e o telefone real em remoteJidAlt
+        if "@lid" in raw_remote_jid and "@s.whatsapp.net" in remote_jid_alt:
+            remote_jid = remote_jid_alt
+        else:
+            remote_jid = raw_remote_jid
         key_id = key.get("id") or data.get("id") or f"msg_{uuid.uuid4().hex[:8]}"
         from_me = bool(key.get("fromMe", False))
 

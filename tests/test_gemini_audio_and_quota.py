@@ -162,15 +162,22 @@ def test_whatsapp_extract_audio_seconds():
     payload = {
         "event": "messages.upsert",
         "data": {
-            "key": {"id": "KEY123", "remoteJid": "554499999999@s.whatsapp.net", "fromMe": False},
-            "pushName": "Contato Teste",
+            "key": {
+                "id": "KEY123",
+                "remoteJid": "184679315570719@lid",
+                "remoteJidAlt": "5544999214934@s.whatsapp.net",
+                "fromMe": False,
+            },
+            "pushName": "Débora Patel Conter",
             "messageType": "audioMessage",
-            "message": {"audioMessage": {"seconds": 3, "mimetype": "audio/ogg; codecs=opus"}},
+            "message": {"audioMessage": {"seconds": 12, "mimetype": "audio/ogg; codecs=opus"}},
         },
     }
     info = whatsapp_service.extract_message_info(payload)
     assert info["has_audio"] is True
-    assert info["audio_seconds"] == 3
+    assert info["audio_seconds"] == 12
+    assert info["remote_jid"] == "5544999214934@s.whatsapp.net"
+    assert info["phone_number"] == "5544999214934"
 
 
 @pytest.mark.asyncio
