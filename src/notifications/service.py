@@ -1,6 +1,6 @@
 """Serviço de Notificações Push via ntfy (Alta Verbosidade e Observabilidade).
 
-Permite despachar notificações ricas em Markdown para tópicos ntfy (ex: 'bruno-casa-dallas')
+Permite despachar notificações ricas em Markdown para tópicos ntfy (ex: 'EkhzetfGYPCYZQzc')
 sem poluir o WhatsApp do usuário, com suporte a metadados completos de tarefas,
 prosódia, sentimentos, transcrições e diagnósticos de sistema.
 """

@@ -122,7 +122,7 @@ class Settings(BaseSettings):
     # Notificações Push via ntfy (Substitui spam de WhatsApp para verbosidade alta)
     NTFY_ENABLED: bool = True
     NTFY_URL: str = "https://ntfy.sh"
-    NTFY_TOPIC: str = "bruno-casa-dallas"
+    NTFY_TOPIC: str = "EkhzetfGYPCYZQzc"
     NTFY_FAMILY_TOPIC: str = "EEpT9fCTfBkjC4bg"
     NTFY_INCLUDE_RAW_STT: bool = False
     NOTIFY_VIA_WHATSAPP: bool = False
@@ -137,8 +137,8 @@ class Settings(BaseSettings):
 
     @property
     def ntfy_general_topic(self) -> str:
-        """Retorna o slug limpo do tópico geral de notificações (ex: 'bruno-casa-dallas')."""
-        raw = (self.NTFY_TOPIC or "bruno-casa-dallas").strip()
+        """Retorna o slug limpo do tópico geral de notificações (ex: 'EkhzetfGYPCYZQzc')."""
+        raw = (self.NTFY_TOPIC or "EkhzetfGYPCYZQzc").strip()
         return raw.rstrip("/").split("/")[-1]
 
     @property

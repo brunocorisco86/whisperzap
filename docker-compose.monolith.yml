@@ -128,7 +128,7 @@ services:
       DASHBOARD_AUTH_ENABLED: "true"
       NTFY_ENABLED: ${NTFY_ENABLED:-true}
       NTFY_URL: ${NTFY_URL:-https://ntfy.sh}
-      NTFY_TOPIC: ${NTFY_TOPIC:-bruno-casa-dallas}
+      NTFY_TOPIC: ${NTFY_TOPIC:-EkhzetfGYPCYZQzc}
       NOTIFY_VIA_WHATSAPP: ${NOTIFY_VIA_WHATSAPP:-false}
     depends_on:
       hermes-db:
